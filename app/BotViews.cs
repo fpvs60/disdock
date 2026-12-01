@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+
+namespace DockApp {
+ static class St {
+  public static IEnumerable<object> Bots(object s){return Json.Array(Json.Get(s,"bots"));}
+  public static object Bot(object s,string id){return Bots(s).FirstOrDefault(b=>Json.Str(b,"id")==id);}
+  public static object Selected(object s){return Bot(s,Json.Str(s,"selected"));}
+  public static string Name(object s,string id){var b=Bot(s,id);return b!=null?Json.Str(b,"name"):id==""?"Disdock":id;}
+  public static bool? Running(object b){var v=Json.Get(b,"running");return v is bool?(bool?)(bool)v:null;}
+  public static ComboBox Combo(params string[][] items){var c=new ComboBox{FontSize=12.5,MinWidth=150,Padding=new Thickness(8,5,8,5)};foreach(var i in items)c.Items.Add(new ComboBoxItem{Content=i[1],Tag=i[0]});c.SelectedIndex=0;return c;}
+  public static string Value(ComboBox c){var i=c.SelectedItem as ComboBoxItem;return i==null?"":Convert.ToString(i.Tag);}
+ }
+
+ // ================= Mes bots =================
+ sealed class BotsView : View {
+  public override string Title{get{return "Mes bots";}}
+  public override string Subtitle{get{return "Votre hébergement, au même endroit.";}}
+  public override bool Fill{get{return true;}}
+  readonly ContentControl rootHost=new ContentControl();readonly StackPanel normalStack;
+  readonly TextBlock count=Ui.Small("Connectez Disdock pour afficher vos bots.");
+  readonly Button refreshBtn,panelBtn,addBtn;readonly StackPanel toolsPanel=new StackPanel{Orientation=Orientation.Horizontal};
+  readonly UniformGrid cards=new UniformGrid{Columns=2};readonly Dictionary<string,BotCard> cardById=new Dictionary<string,BotCard>();
+  readonly Border empty;readonly TextBlock emptyTitle=Ui.T("Votre espace est prêt.",15,"Text",true),emptyText=Ui.Small("Connectez Disdock à votre serveur pour retrouver vos bots.");
+  readonly Border workspace;readonly DockPanel wsLayout=new DockPanel();readonly TextBlock wsName=Ui.H2(""),wsState=Ui.Small("");
+  readonly Button start,restart,stop;readonly Dictionary<string,Button> tabs=new Dictionary<string,Button>();readonly Border tabBody=new Border{Padding=new Thickness(20,14,20,16)};
+  string tab="console",selected="";bool fileMode;
+  internal readonly ConsolePanel Console;internal readonly ConfigPanel Config;internal readonly ExplorerPanel Explorer;
+
+  public BotsView(){
+   Console=new ConsolePanel(this);Config=new ConfigPanel(this);Explorer=new ExplorerPanel(this);
+   panelBtn=Ui.Btn("PufferPanel ↗",()=>Main.Call("panel"),"DkQuiet");
+   addBtn=Ui.Btn("＋ Ajouter un bot",async()=>{if(Dialogs.Confirm(Main,"Ajouter un bot","La création et l’installation s’effectuent dans PufferPanel. Revenez ensuite ici et cliquez sur Actualiser."))await Main.Call("panel");},"DkPrimary");
+   addBtn.Margin=new Thickness(8,0,0,0);toolsPanel.Children.Add(panelBtn);toolsPanel.Children.Add(addBtn);
+   refreshBtn=Ui.Btn("↻ Actualiser",()=>Main.Call("refresh"),"DkText");
+   var listHead=new DockPanel{Margin=new Thickness(0,0,0,12)};DockPanel.SetDock(refreshBtn,Dock.Right);listHead.Children.Add(refreshBtn);count.VerticalAlignment=VerticalAlignment.Center;listHead.Children.Add(count);
+   var emptyBody=Ui.Stack(8,emptyTitle,emptyText,Ui.Btn("Ouvrir les réglages",()=>{Main.Show("settings");return Task.FromResult(0);}));
+   foreach(var c in emptyBody.Children.OfType<FrameworkElement>())c.HorizontalAlignment=HorizontalAlignment.Center;
+   empty=new Border{BorderBrush=Ui.Hex("#BDCBBC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(16),Background=Ui.Hex("#F3F5EF"),Padding=new Thickness(24,34,24,34),Child=emptyBody};
+
+   start=Ui.Btn("▷ Démarrer",()=>Main.Call("action",D("action","start")));
+   restart=Ui.Btn("↻ Redémarrer",()=>BotAction("restart"));stop=Ui.Btn("□ Arrêter",()=>BotAction("stop"),"DkDanger");
+   var actions=Ui.Row(start,restart,stop);
+   var nameRow=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};nameRow.Children.Add(new Ellipse{Width=7,Height=7,Fill=Ui.B("Primary"),Margin=new Thickness(0,0,9,0)});nameRow.Children.Add(wsName);wsState.Margin=new Thickness(8,2,0,0);nameRow.Children.Add(wsState);
+   var wsHead=new DockPanel{Margin=new Thickness(20,14,20,4)};DockPanel.SetDock(actions,Dock.Right);wsHead.Children.Add(actions);wsHead.Children.Add(nameRow);
+   // Fenêtre étroite : les actions passent sous le nom au lieu de le recouvrir
+   wsHead.SizeChanged+=(o,e)=>{var dock=e.NewSize.Width<620?Dock.Bottom:Dock.Right;if(DockPanel.GetDock(actions)!=dock){DockPanel.SetDock(actions,dock);actions.Margin=new Thickness(0,dock==Dock.Bottom?8:0,0,0);}};
+   var tabRow=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(20,0,20,0)};
+   foreach(var t in new[]{new[]{"console","Console"},new[]{"files","Fichiers"},new[]{"config","Configuration"}}){var key=t[0];var b=new Button{Content=t[1],Style=Ui.S("DkTab")};b.Click+=(o,e)=>SetTab(key);tabs[key]=b;tabRow.Children.Add(b);}
+   var tabLine=new Border{BorderBrush=Ui.B("Line"),BorderThickness=new Thickness(0,0,0,1),Child=tabRow};
+   DockPanel.SetDock(wsHead,Dock.Top);DockPanel.SetDock(tabLine,Dock.Top);wsLayout.Children.Add(wsHead);wsLayout.Children.Add(tabLine);wsLayout.Children.Add(tabBody);
+   workspace=Ui.Card(wsLayout,0);workspace.Visibility=Visibility.Collapsed;
+   cards.Margin=new Thickness(-8,0,-8,0);
+   normalStack=Ui.Stack(0,listHead,cards,empty);
+   Root=rootHost;ApplyMode();SetTab("console");
+  }
+  public override FrameworkElement Tools{get{return toolsPanel;}}
+  static Dictionary<string,object> D(params object[] kv){var d=new Dictionary<string,object>();for(int i=0;i+1<kv.Length;i+=2)d[(string)kv[i]]=kv[i+1];return d;}
+
+  async Task BotAction(string action){
+   var b=St.Selected(Main.S);if(b==null)return;
+   if(!Dialogs.Confirm(Main,action=="stop"?"Arrêter le bot ?":"Redémarrer le bot ?",Json.Str(b,"name")+" sera "+(action=="stop"?"arrêté.":"redémarré.")))return;
+   await Main.Call("action",D("action",action));
+  }
+  public void SetTab(string key){
+   tab=key;foreach(var kv in tabs)kv.Value.Tag=kv.Key==key?"current":null;
+   tabBody.Child=key=="console"?(UIElement)Console.Root:key=="files"?Explorer.Root:(UIElement)Config.Root;
+   tabBody.Padding=key=="files"?new Thickness(0):new Thickness(20,14,20,16);
+   if(key=="config"&&Main!=null&&!Main.Testing)Config.Open();
+   if(key=="files"&&Main!=null&&!Main.Testing&&!Explorer.Loaded&&Json.Bool(Main.S,"apiReady"))Ui.Run(()=>Explorer.Load(""));
+   ApplyMode();
+  }
+  // Mode fichiers : l'explorateur occupe toute la hauteur (comme dans Dock 2.5).
+  void ApplyMode(){
+   bool want=tab=="files"&&Main!=null&&St.Selected(Main.S)!=null;
+   if(want==fileMode&&rootHost.Content!=null)return;fileMode=want;
+   var sv=rootHost.Content as ScrollViewer;if(sv!=null)sv.Content=null;rootHost.Content=null;
+   normalStack.Children.Remove(workspace);
+   if(fileMode){workspace.Margin=new Thickness(0);rootHost.Content=workspace;}
+   else{workspace.Margin=new Thickness(0,16,0,0);normalStack.Children.Add(workspace);rootHost.Content=new ScrollViewer{Content=normalStack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new Thickness(0,0,6,0)};}
+  }
+
+  public override void Render(){
+   var s=Main.S;bool on=Json.Bool(s,"connected"),api=Json.Bool(s,"apiReady"),busy=Json.Bool(s,"busy"),fileBusy=Json.Bool(s,"fileBusy");
+   panelBtn.IsEnabled=addBtn.IsEnabled=on;refreshBtn.IsEnabled=api;
+   var bots=St.Bots(s).ToList();
+   count.Text=api?bots.Count+" bot"+(bots.Count>1?"s":"")+" accessible"+(bots.Count>1?"s":""):"Connectez l’accès PufferPanel pour afficher vos bots.";
+   var ids=new HashSet<string>(bots.Select(b=>Json.Str(b,"id")));
+   foreach(var id in cardById.Keys.Where(k=>!ids.Contains(k)).ToList()){cards.Children.Remove(cardById[id]);cardById.Remove(id);}
+   foreach(var b in bots){
+    string id=Json.Str(b,"id");BotCard card;
+    if(!cardById.TryGetValue(id,out card)){card=new BotCard(()=>Ui.Run(async()=>{await Main.Call("select",D("id",id));SetTab("console");}));cardById[id]=card;cards.Children.Add(card);}
+    card.Update(b,id==Json.Str(s,"selected"),api&&!fileBusy);
+   }
+   cards.Columns=Math.Max(1,Math.Min(2,bots.Count));
+   empty.Visibility=bots.Count==0?Visibility.Visible:Visibility.Collapsed;
+   emptyTitle.Text=api?"Aucun bot accessible.":"Votre espace est prêt.";
+   emptyText.Text=api?"Créez un bot dans PufferPanel ou vérifiez les droits de votre client API.":"Connectez Disdock à votre serveur pour retrouver vos bots.";
+   var sel=St.Selected(s);string selId=Json.Str(s,"selected");
+   if(selected!=selId){selected=selId;Explorer.Reset(selId);}
+   workspace.Visibility=sel==null?Visibility.Collapsed:Visibility.Visible;
+   if(sel!=null){
+    wsName.Text=Json.Str(sel,"name");wsState.Text="· "+Json.Str(sel,"state");var run=St.Running(sel);
+    start.IsEnabled=!busy&&api&&run!=true;stop.IsEnabled=restart.IsEnabled=!busy&&api&&run==true;
+   }
+   Console.Update(s);Config.Update(s);Explorer.Update(s);ApplyMode();
+  }
+
+  // Éditeur de fichier partagé (explorateur, import).
+  internal async Task OpenEditor(string path,bool create){
+   var file=await Main.Call(create?"new":"read",D("path",path));string ticket=Json.Str(file,"ticket");
+   string name=Json.Str(file,"botName");
+   Dialogs.Editor(Main,(name==""?"Ce bot":name)+" · /"+Json.Str(file,"path"),Json.Str(file,"text"),async text=>{await Main.Call("write",D("ticket",ticket,"text",text));Explorer.Invalidate();});
+  }
+ }
+
+ sealed class BotCard : Border {
+  readonly TextBlock avatar=new TextBlock{FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=Ui.B("Primary"),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+  readonly TextBlock name=Ui.H2("");readonly Badge badge=new Badge("—");
+  readonly TextBlock mem=new TextBlock{FontSize=19,Foreground=Ui.B("Text")},cpu=new TextBlock{FontSize=19,Foreground=Ui.B("Text")};readonly Button manage;
+  public BotCard(Action onManage){
+   Background=Ui.B("Panel");BorderBrush=Ui.B("Line");BorderThickness=new Thickness(1);CornerRadius=new CornerRadius(14);Padding=new Thickness(20,16,20,14);Margin=new Thickness(8,0,8,16);
+   var top=new DockPanel();DockPanel.SetDock(badge,Dock.Right);badge.VerticalAlignment=VerticalAlignment.Top;top.Children.Add(badge);
+   var idp=new StackPanel{Orientation=Orientation.Horizontal};idp.Children.Add(new Border{Width=36,Height=36,CornerRadius=new CornerRadius(10),Background=Ui.B("Soft"),Child=avatar,Margin=new Thickness(0,0,11,0)});
+   var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};info.Children.Add(name);info.Children.Add(Ui.Small("Serveur PufferPanel"));idp.Children.Add(info);top.Children.Add(idp);
+   var res=Ui.Columns(18,Stat("Mémoire",mem),Stat("CPU",cpu));res.Margin=new Thickness(0,14,0,10);
+   manage=new Button{Content="Gérer →",Style=Ui.S("DkButton"),MinHeight=30,Padding=new Thickness(12,4,12,4),FontSize=12};manage.Click+=(o,e)=>onManage();
+   var foot=new DockPanel();DockPanel.SetDock(manage,Dock.Right);foot.Children.Add(manage);var cap=Ui.Small("Données du serveur");cap.VerticalAlignment=VerticalAlignment.Center;foot.Children.Add(cap);
+   Child=Ui.Stack(0,top,res,new Border{BorderBrush=Ui.B("Line"),BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(0,10,0,0),Child=foot});
+  }
+  static FrameworkElement Stat(string label,TextBlock value){var s=new StackPanel();s.Children.Add(Ui.Small(label));s.Children.Add(value);return s;}
+  public void Update(object b,bool sel,bool canManage){
+   string n=Json.Str(b,"name");name.Text=n;avatar.Text=n.Length>=2?n.Substring(0,2).ToUpper():"?";
+   badge.Set(Json.Str(b,"state"),St.Running(b)==true?"":"off");
+   var m=Json.Get(b,"memory");double mv=Json.Num(b,"memory");mem.Text=m==null?"—":mv>=1073741824?Ui.Num(mv/1073741824)+" Gio":Ui.Num(mv/1048576,0)+" Mio";
+   cpu.Text=Json.Get(b,"cpu")==null?"—":Ui.Num(Json.Num(b,"cpu"),1)+" %";
+   BorderBrush=sel?Ui.Hex("#9EBFB1"):Ui.B("Line");manage.IsEnabled=canManage;
+  }
+ }
+
+ // ================= Console (recherche, niveaux, pause, export) =================
+ sealed class ConsolePanel {
+  readonly BotsView owner;public readonly FrameworkElement Root;
+  readonly TextBox terminal=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontFamily=Ui.Mono,FontSize=12,Height=330,Padding=new Thickness(14,10,14,10),BorderThickness=new Thickness(0)};
+  readonly TextBox search=Ui.Input(),command=Ui.Input();readonly ComboBox level=St.Combo(new[]{"all","Tous les niveaux"},new[]{"error","Erreurs"},new[]{"warning","Avertissements"},new[]{"info","Informations"});
+  readonly Button pause,export,clear,send;readonly CheckBox follow=new CheckBox{Content="Défilement automatique",IsChecked=true,FontSize=11.5};
+  readonly TextBlock live=Ui.Small("Collecte active"),countText=Ui.Small(""),healthText=Ui.T("",12.5);readonly Border health;
+  string bot="",latest="",frozen="",key="";bool paused;object state;
+  static readonly Regex Err=new Regex(@"\b(error|critical|fatal|exception|traceback|LoginFailure|ModuleNotFoundError)\b",RegexOptions.IgnoreCase),Warn=new Regex(@"\b(warn(?:ing)?|avertissement)\b",RegexOptions.IgnoreCase);
+  public ConsolePanel(BotsView o){
+   owner=o;terminal.Background=Ui.B("Terminal");terminal.Foreground=Ui.B("TerminalText");
+   clear=Ui.Btn("Vider la console",()=>owner.Main.Call("clearConsole",new Dictionary<string,object>{{"bot",Json.Str(owner.Main.S,"selected")}}));clear.ToolTip="Vider l’affichage local de la console";
+   var head=new DockPanel{Margin=new Thickness(0,0,0,10)};DockPanel.SetDock(clear,Dock.Right);head.Children.Add(clear);var lbl=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};lbl.Children.Add(new Ellipse{Width=6,Height=6,Fill=Ui.B("Primary"),Margin=new Thickness(0,0,7,0)});lbl.Children.Add(Ui.T("Sortie du bot",12.5,"Text",true));head.Children.Add(lbl);
+   pause=Ui.Btn("Pause",()=>{paused=!paused;if(paused)frozen=latest;Render();return Task.FromResult(0);});
+   export=Ui.Btn("Exporter les logs",()=>owner.Main.Call("consoleExport",new Dictionary<string,object>{{"bot",Json.Str(owner.Main.S,"selected")}}));
+   search.TextChanged+=(s,e)=>Render();level.SelectionChanged+=(s,e)=>Render();search.ToolTip="Ctrl+F";
+   var sf=Ui.Field("Rechercher (Ctrl+F)",search);sf.Width=260;var lf=Ui.Field("Niveau",level);
+   var tools=new WrapPanel{Margin=new Thickness(0,0,0,10)};foreach(var x in new FrameworkElement[]{sf,lf,pause,export}){x.Margin=new Thickness(0,0,10,6);x.VerticalAlignment=VerticalAlignment.Bottom;tools.Children.Add(x);}
+   health=new Border{Background=Ui.B("Soft"),CornerRadius=new CornerRadius(9),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,0,0,10),Child=healthText,Visibility=Visibility.Collapsed};
+   send=Ui.Btn("Envoyer ↵",Send);
+   command.KeyDown+=async(s,e)=>{if(e.Key==Key.Enter){e.Handled=true;await Ui.Run(Send);}};
+   var cmd=new DockPanel{Margin=new Thickness(0,10,0,0)};var prefix=new TextBlock{Text="›",FontFamily=Ui.Mono,FontSize=15,Foreground=Ui.B("Primary"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0)};
+   DockPanel.SetDock(prefix,Dock.Left);DockPanel.SetDock(send,Dock.Right);send.Margin=new Thickness(10,0,0,0);cmd.Children.Add(prefix);cmd.Children.Add(send);cmd.Children.Add(command);
+   var meta=new WrapPanel{Margin=new Thickness(0,10,0,0)};foreach(var x in new FrameworkElement[]{follow,live,countText}){x.Margin=new Thickness(0,0,16,0);meta.Children.Add(x);}
+   Root=Ui.Stack(0,head,tools,health,new Border{CornerRadius=new CornerRadius(10),Background=Ui.B("Terminal"),ClipToBounds=true,Child=terminal},cmd,meta);
+   Root.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;search.Focus();search.SelectAll();}};
+  }
+  async Task Send(){string text=command.Text;if(string.IsNullOrWhiteSpace(text))return;send.IsEnabled=false;try{await owner.Main.Call("command",new Dictionary<string,object>{{"text",text}});command.Text="";}finally{send.IsEnabled=Json.Bool(owner.Main.S,"apiReady");}}
+  static string Severity(string line){return Err.IsMatch(line)?"error":Warn.IsMatch(line)?"warning":"info";}
+  internal static List<string> SelectLines(string text,string query,string lvl){
+   string previous="info";var output=new List<string>();
+   foreach(var line in text.Split('\n')){string cur=Severity(line);previous=line.Length>0&&char.IsWhiteSpace(line[0])&&cur=="info"?previous:cur;
+    if((query==""||line.ToLowerInvariant().Contains(query))&&(lvl=="all"||previous==lvl))output.Add(line);}
+   return output;
+  }
+  void Render(){
+   string raw=paused?frozen:latest,q=search.Text.ToLowerInvariant(),lvl=St.Value(level),k=raw.Length+"|"+raw.GetHashCode()+"|"+q+"|"+lvl;
+   if(k!=key){key=k;var lines=SelectLines(raw,q,lvl);var vis=lines.Skip(Math.Max(0,lines.Count-3000)).ToList();
+    double at=terminal.VerticalOffset;terminal.Text=vis.Count>0&&string.Join("",vis)!=""?string.Join("\n",vis):raw!=""?"Aucune ligne ne correspond aux filtres.":"La console ne contient aucune ligne pour le moment.";
+    if(follow.IsChecked==true&&!paused)terminal.ScrollToEnd();else terminal.ScrollToVerticalOffset(at);
+    countText.Text=vis.Count(x=>x!="")+" ligne(s) affichée(s)"+(lines.Count>3000?" · seules les 3 000 dernières sont affichées":"");}
+   pause.Content=paused?"Reprendre le direct":"Pause";live.Text=paused?"Affichage en pause · la collecte continue":"Collecte active · lecture après envoi de commande";
+   export.IsEnabled=state!=null&&Json.Str(state,"logs")!="";
+  }
+  public void Update(object s){
+   state=s;string sel=Json.Str(s,"selected");
+   if(bot!=sel||!Json.Bool(s,"connected")){bot=sel;paused=false;frozen="";}
+   string logs=Json.Str(s,"logs");if(logs==""&&latest!=""){paused=false;frozen="";}latest=logs;Render();
+   var b=St.Selected(s);clear.IsEnabled=b!=null&&logs!="";command.IsEnabled=send.IsEnabled=Json.Bool(s,"apiReady");
+   var h=b==null?null:Json.Get(b,"health");health.Visibility=h==null?Visibility.Collapsed:Visibility.Visible;
+   if(h!=null){healthText.Text=Json.Str(h,"detail");string st=Json.Str(h,"status");health.Background=Ui.Hex(st=="error"?"#FBE9E7":st=="warning"||st=="checking"?"#FFF3DC":"#EAF3EC");}
+  }
+ }
+
+ // ================= Configuration : jeton Discord, sauvegardes, variables =================
+ sealed class ConfigPanel {
+  readonly BotsView owner;public readonly FrameworkElement Root;
+  readonly PasswordBox hidden=new PasswordBox{IsEnabled=false};readonly TextBox shown=Ui.Input();readonly Grid tokenBox=new Grid();
+  readonly Button toggle,check,save,backupLoad,backupRestore;readonly TextBlock tokenStatus=Ui.Small(""),idName=Ui.T("",13,"Text",true),idId=Ui.Small(""),backupStatus=Ui.Small("Sauvegardes chiffrées sur ce compte Windows.");
+  readonly Image avatar=new Image{Width=40,Height=40,Margin=new Thickness(0,0,10,0)};readonly Border identity;readonly ComboBox backups=new ComboBox{FontSize=12.5,MinWidth=320};
+  string bot="",backupBot="";object info,verified;string verifiedValue="";bool busy,attempted,revealed;int sequence;List<object> backupList=new List<object>();
+  public ConfigPanel(BotsView o){
+   owner=o;hidden.Style=Ui.S("DkPassword");shown.Visibility=Visibility.Collapsed;tokenBox.Children.Add(hidden);tokenBox.Children.Add(shown);tokenBox.MinWidth=280;
+   hidden.PasswordChanged+=(s,e)=>{verified=null;identity.Visibility=Visibility.Collapsed;};shown.TextChanged+=(s,e)=>{verified=null;identity.Visibility=Visibility.Collapsed;};
+   toggle=Ui.Btn("Afficher",Toggle);check=Ui.Btn("Vérifier avec Discord",async()=>{await Verify();});save=Ui.Btn("Enregistrer le token",Save,"DkPrimary");
+   var idRow=new StackPanel{Orientation=Orientation.Horizontal};idRow.Children.Add(avatar);var idt=new StackPanel{VerticalAlignment=VerticalAlignment.Center};idt.Children.Add(idName);idt.Children.Add(idId);idRow.Children.Add(idt);
+   identity=new Border{Background=Ui.B("Soft"),CornerRadius=new CornerRadius(10),Padding=new Thickness(10),Margin=new Thickness(0,8,0,0),Child=idRow,Visibility=Visibility.Collapsed,HorizontalAlignment=HorizontalAlignment.Left};
+   var tokenRow=new WrapPanel();foreach(var x in new FrameworkElement[]{tokenBox,toggle,check,save}){x.Margin=new Thickness(0,0,8,6);tokenRow.Children.Add(x);}
+   var tokenCard=Card("Token du bot","Identifiant secret de connexion à Discord. Un champ vide conserve le token actuel.",Ui.Stack(0,Ui.Small("Token Discord"),tokenRow,identity,tokenStatus));
+   backupLoad=Ui.Btn("Charger les sauvegardes",LoadBackups);backupRestore=Ui.Btn("Restaurer",RestoreBackup);backupRestore.IsEnabled=false;
+   backups.SelectionChanged+=(s,e)=>backupRestore.IsEnabled=backups.SelectedIndex>0;
+   var bRow=new WrapPanel();foreach(var x in new FrameworkElement[]{backupLoad,Ui.Field("Sauvegarde du bot sélectionné",backups),backupRestore}){x.Margin=new Thickness(0,0,10,6);x.VerticalAlignment=VerticalAlignment.Bottom;bRow.Children.Add(x);}
+   var backupCard=Card("Sauvegardes avant modification","Avant un enregistrement, remplacement par import, changement de token ou de variables, le contenu précédent est chiffré et vérifié sur ce compte Windows. Ce coffre ne remplace pas une sauvegarde des bases de données en cours d’utilisation.",Ui.Stack(4,bRow,backupStatus));
+   var vars=Ui.Stack(8,Ui.H2("Variables de lancement"),Ui.T("Fichier de lancement, dépendances et variables définis par le modèle de votre bot.",12.5,"Secondary"),Ui.Row(Ui.Btn("Modifier les variables",EditVariables,"DkPrimary"),Ui.Btn("Options avancées dans PufferPanel ↗",()=>owner.Main.Call("panel"))));
+   Root=Ui.Stack(14,tokenCard,backupCard,vars);
+   Reset();ResetBackups();
+  }
+  static FrameworkElement Card(string title,string help,UIElement body){var t=Ui.T(help,12.5,"Secondary");t.Margin=new Thickness(0,4,0,10);return new Border{BorderBrush=Ui.B("Line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),Padding=new Thickness(16,14,16,14),Child=Ui.Stack(0,Ui.H2(title),t,body)};}
+  string Value{get{return revealed?shown.Text:hidden.Password;}set{shown.Text=value;hidden.Password=value;}}
+  void Mask(){if(revealed){hidden.Password=shown.Text;}revealed=false;shown.Visibility=Visibility.Collapsed;hidden.Visibility=Visibility.Visible;toggle.Content="Afficher";}
+  void Reset(){Value="";hidden.IsEnabled=shown.IsEnabled=false;info=null;attempted=false;verified=null;verifiedValue="";identity.Visibility=Visibility.Collapsed;Mask();check.IsEnabled=toggle.IsEnabled=save.IsEnabled=false;tokenStatus.Text="Ouvrez la configuration pour charger le token de ce bot.";}
+  void ResetBackups(){backupBot="";backupList.Clear();backups.Items.Clear();backups.Items.Add("Charger les sauvegardes de ce bot");backups.SelectedIndex=0;backupRestore.IsEnabled=false;backupStatus.Text="Sauvegardes chiffrées sur ce compte Windows. Chargez la liste pour le bot sélectionné.";}
+  public void Open(){if(bot!=""&&info==null&&!busy&&Json.Bool(owner.Main.S,"apiReady"))Ui.Run(Load);}
+  async Task Load(){
+   if(bot==""||info!=null||busy)return;string expected=bot;int id=++sequence;busy=true;attempted=true;tokenStatus.Text="Chargement de la configuration…";
+   try{var data=await owner.Main.Call("botTokenLoad",new Dictionary<string,object>{{"bot",expected}});if(id!=sequence||expected!=bot)return;
+    info=data;hidden.IsEnabled=shown.IsEnabled=true;bool conf=Json.Bool(data,"configured");hidden.ToolTip=conf?"Token enregistré · laisser vide pour le conserver":"Renseigner le token Discord";
+    check.IsEnabled=toggle.IsEnabled=save.IsEnabled=true;tokenStatus.Text=(conf?"Token enregistré":"Aucun token enregistré")+" · "+Json.Str(data,"storage");}
+   catch(Exception ex){if(id==sequence)tokenStatus.Text=ex.Message;throw;}finally{busy=false;}
+  }
+  async Task Toggle(){
+   if(info==null||busy)return;if(revealed){Mask();return;}string expected=bot;int id=sequence;
+   if(Value==""&&Json.Bool(info,"configured")){busy=true;toggle.IsEnabled=false;try{var d=await owner.Main.Call("botTokenReveal",new Dictionary<string,object>{{"bot",expected},{"ticket",Json.Str(info,"ticket")}});if(id!=sequence||expected!=bot)return;Value=Json.Str(d,"value");}finally{busy=false;toggle.IsEnabled=info!=null;}}
+   if(id==sequence){shown.Text=hidden.Password;revealed=true;hidden.Visibility=Visibility.Collapsed;shown.Visibility=Visibility.Visible;toggle.Content="Masquer";}
+  }
+  async Task<object> Verify(){
+   if(info==null||busy)return null;string expected=bot;int id=sequence;busy=true;check.IsEnabled=save.IsEnabled=toggle.IsEnabled=false;string value=Value;Mask();
+   try{var d=await owner.Main.Call("botTokenCheck",new Dictionary<string,object>{{"bot",expected},{"ticket",Json.Str(info,"ticket")},{"value",value}});if(id!=sequence)return null;
+    verified=d;verifiedValue=value;idName.Text=Json.Str(d,"name");idId.Text="ID "+Json.Str(d,"id");identity.Visibility=Visibility.Visible;avatar.Source=DataImage(Json.Str(d,"avatar"));avatar.Visibility=avatar.Source==null?Visibility.Collapsed:Visibility.Visible;tokenStatus.Text=Json.Str(d,"note");return d;}
+   finally{busy=false;check.IsEnabled=save.IsEnabled=toggle.IsEnabled=info!=null;}
+  }
+  // L'avatar est fourni en data:image (aucun chargement réseau par l'interface).
+  static ImageSource DataImage(string uri){
+   if(string.IsNullOrEmpty(uri)||!uri.StartsWith("data:image/"))return null;int comma=uri.IndexOf(",");if(comma<0||!uri.Substring(0,comma).EndsWith(";base64"))return null;
+   try{var bytes=Convert.FromBase64String(uri.Substring(comma+1));var img=new BitmapImage();img.BeginInit();img.CacheOption=BitmapCacheOption.OnLoad;img.StreamSource=new MemoryStream(bytes);img.EndInit();img.Freeze();return img;}catch{return null;}
+  }
+  async Task Save(){
+   if(info==null||busy)return;if(Value.Trim()==""){Mask();owner.Main.ShowNotice("Le token enregistré est conservé.");return;}
+   string expected=bot;int id=sequence;object ident=verified!=null&&verifiedValue==Value?verified:await Verify();if(ident==null||id!=sequence)return;
+   if(!Dialogs.Confirm(owner.Main,"Enregistrer le token ?",Json.Str(ident,"name")+" (ID "+Json.Str(ident,"id")+") sera utilisé pour "+St.Name(owner.Main.S,expected)+". Le changement prendra effet au prochain redémarrage."))return;if(id!=sequence)return;
+   string value=Value;Mask();busy=true;check.IsEnabled=save.IsEnabled=toggle.IsEnabled=false;
+   try{await owner.Main.Call("botTokenSave",new Dictionary<string,object>{{"bot",expected},{"ticket",Json.Str(info,"ticket")},{"value",value}});if(id!=sequence)return;
+    Value="";verified=null;verifiedValue="";((Dictionary<string,object>)info)["configured"]=true;tokenStatus.Text="Token enregistré. Redémarrez ce bot pour appliquer le changement.";owner.Main.ShowNotice("Token enregistré pour le bot sélectionné. Redémarrage nécessaire.");}
+   finally{busy=false;check.IsEnabled=save.IsEnabled=toggle.IsEnabled=info!=null;}
+  }
+  async Task LoadBackups(){
+   string expected=Json.Str(owner.Main.S,"selected");backupLoad.IsEnabled=false;
+   try{var data=Json.Array(await owner.Main.Call("backupList",new Dictionary<string,object>{{"bot",expected}})).ToList();if(expected!=Json.Str(owner.Main.S,"selected"))return;
+    backupList=data;backupBot=expected;backups.Items.Clear();backups.Items.Add(data.Count>0?"Choisir une sauvegarde":"Aucune sauvegarde pour ce bot");
+    foreach(var x in data){DateTime d;string date=DateTime.TryParse(Json.Str(x,"date"),CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal,out d)?d.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"):Json.Str(x,"date");backups.Items.Add(date+" · "+Json.Str(x,"reason")+" · "+string.Join(", ",Json.Array(Json.Get(x,"paths")).Select(p=>Convert.ToString(p))));}
+    backups.SelectedIndex=0;backupStatus.Text=data.Count+" sauvegarde(s). Une destination modifiée depuis sera protégée contre l’écrasement.";backupRestore.IsEnabled=false;}
+   finally{backupLoad.IsEnabled=true;}
+  }
+  async Task RestoreBackup(){
+   string expected=backupBot;int i=backups.SelectedIndex-1;if(i<0||i>=backupList.Count||expected!=Json.Str(owner.Main.S,"selected"))return;var item=backupList[i];
+   string paths=string.Join(", ",Json.Array(Json.Get(item,"paths")).Select(p=>Convert.ToString(p)));
+   if(!Dialogs.Confirm(owner.Main,"Restaurer pour "+St.Name(owner.Main.S,expected)+" ?",paths+" : retour au contenu sauvegardé. La destination sera vérifiée et sauvegardée à son tour. Aucun redémarrage automatique."))return;
+   backupRestore.IsEnabled=false;
+   try{await owner.Main.Call("backupRestore",new Dictionary<string,object>{{"bot",expected},{"backup",Json.Str(item,"id")},{"confirmed",true}});Reset();Ui.Run(Load);owner.Main.ShowNotice("Restauration relue et vérifiée. Redémarrez le bot si nécessaire.");await LoadBackups();}
+   finally{backupRestore.IsEnabled=backups.SelectedIndex>0;}
+  }
+  async Task EditVariables(){
+   var data=await owner.Main.Call("variables");var fields=Json.Array(Json.Get(data,"fields")).ToList();
+   var values=Dialogs.Variables(owner.Main,fields);if(values==null)return;
+   await owner.Main.Call("saveVariables",values);owner.Main.ShowNotice("Variables enregistrées.");
+  }
+  public void Update(object s){
+   string sel=Json.Bool(s,"connected")?Json.Str(s,"selected"):"";
+   if(sel!=bot){bot=sel;sequence++;Reset();ResetBackups();}
+  }
+ }
+
+ sealed class ActivityView : View {
+  public override string Title{get{return "Activité";}}
+  public override string Subtitle{get{return "Les dernières actions sur vos bots.";}}
+  readonly TextBox search=Ui.Input();readonly ComboBox category,status,botFilter=new ComboBox{FontSize=12.5,MinWidth=150};
+  readonly TextBlock summary=Ui.Small(""),warningText=Ui.T("",12.5,"Text");readonly Border warning;readonly StackPanel list=new StackPanel();string key="";
+  static readonly Dictionary<string,string> Labels=new Dictionary<string,string>{{"console","Console"},{"fichiers","Fichiers"},{"sécurité","Sécurité"},{"sauvegarde","Sauvegardes"},{"processus","Processus"},{"connexion","Connexion"},{"santé","Santé"},{"déploiement","Déploiement"}};
+  public ActivityView(){
+   category=St.Combo(new[]{"all","Toutes"},new[]{"console","console"},new[]{"fichiers","fichiers"},new[]{"sécurité","sécurité"},new[]{"sauvegarde","sauvegarde"},new[]{"processus","processus"},new[]{"connexion","connexion"},new[]{"santé","santé"},new[]{"déploiement","déploiement"});
+   status=St.Combo(new[]{"all","Tous"},new[]{"success","Réussi"},new[]{"error","Échec"},new[]{"warning","À vérifier"});
+   botFilter.Items.Add(new ComboBoxItem{Content="Tous les bots",Tag="all"});botFilter.SelectedIndex=0;
+   search.TextChanged+=(s,e)=>{key="";Render();};foreach(var c in new[]{category,status,botFilter})c.SelectionChanged+=(s,e)=>{key="";Render();};
+   warning=new Border{Background=Ui.B("Soft"),CornerRadius=new CornerRadius(9),Padding=new Thickness(12,8,12,8),Child=warningText,Visibility=Visibility.Collapsed};
+   var sf=Ui.Field("Recherche",search);sf.Width=280;
+   var filters=new WrapPanel();foreach(var x in new FrameworkElement[]{sf,Ui.Field("Catégorie",category),Ui.Field("Résultat",status),Ui.Field("Bot",botFilter)}){x.Margin=new Thickness(0,0,12,6);filters.Children.Add(x);}
+   var body=Ui.Stack(10,summary,warning,filters,Ui.Small("Les 500 derniers événements sont conservés, chiffrés sur ce compte Windows. Les tokens et le contenu des commandes ne sont pas journalisés."),list);
+   Root=Ui.Panel("Journal d’activité",Ui.Btn("Exporter l’historique",()=>Main.Call("activityExport")),body);
+  }
+  public override void Render(){
+   var s=Main.S;var source=Json.Array(Json.Get(s,"events")).ToList();
+   string chosen=St.Value(botFilter);var bots=new Dictionary<string,string>();foreach(var e in source){string b=Json.Str(e,"bot");if(b!=""&&!bots.ContainsKey(b))bots[b]=St.Name(s,b);}
+   string sig=string.Join("|",bots.Keys);if(Convert.ToString(botFilter.Tag)!=sig){botFilter.Tag=sig;botFilter.Items.Clear();botFilter.Items.Add(new ComboBoxItem{Content="Tous les bots",Tag="all"});foreach(var kv in bots)botFilter.Items.Add(new ComboBoxItem{Content=kv.Value,Tag=kv.Key});botFilter.SelectedIndex=0;for(int i=0;i<botFilter.Items.Count;i++)if(Convert.ToString(((ComboBoxItem)botFilter.Items[i]).Tag)==chosen)botFilter.SelectedIndex=i;}
+   string cat=St.Value(category),st=St.Value(status),bt=St.Value(botFilter),q=search.Text.ToLowerInvariant();
+   var events=source.Where(e=>(cat=="all"||Json.Str(e,"category")==cat)&&(st=="all"||Json.Str(e,"status")==st)&&(bt=="all"||Json.Str(e,"bot")==bt)&&(q==""||(Json.Str(e,"title")+" "+Json.Str(e,"detail")+" "+St.Name(s,Json.Str(e,"bot"))).ToLowerInvariant().Contains(q))).ToList();
+   string k=Json.Encode(events)+Json.Str(s,"activityWarning");if(k==key)return;key=k;
+   summary.Text=source.Count+" événement(s) · "+source.Count(e=>Json.Str(e,"status")=="error")+" échec(s) · "+source.Count(e=>Json.Str(e,"category")=="sauvegarde"&&Json.Str(e,"status")=="success")+" sauvegarde(s) / restauration(s)";
+   string w=Json.Str(s,"activityWarning");warningText.Text=w;warning.Visibility=w==""?Visibility.Collapsed:Visibility.Visible;
+   list.Children.Clear();if(events.Count==0){list.Children.Add(Ui.Small("Aucun événement ne correspond à cette vue."));return;}
+   foreach(var e in events){
+    DateTime d;string when=DateTime.TryParse(Json.Str(e,"date"),CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal,out d)?d.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"):Json.Str(e,"date");
+    string c=Json.Str(e,"category"),stt=Json.Str(e,"status");string label;if(!Labels.TryGetValue(c,out label))label=c;
+    string res=stt=="success"?"Réussi":stt=="error"?"Échec":stt=="warning"?"À vérifier":stt;double ms=Json.Num(e,"durationMs");
+    var tags=Ui.Small(label+" · "+St.Name(s,Json.Str(e,"bot"))+" · "+res+(ms>0?" · "+Ui.Num(ms/1000,2)+" s":""));
+    var titleT=Ui.T(Json.Str(e,"title"),13,"Text",true);if(stt=="error")titleT.Foreground=Ui.B("Danger");
+    var content=Ui.Stack(2,tags,titleT);string detail=Json.Str(e,"detail");if(detail!="")content.Children.Add(new Expander{Header="Détails",Content=Ui.T(detail,12.5),Margin=new Thickness(0,2,0,0)});
+    var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(150)});row.ColumnDefinitions.Add(new ColumnDefinition());
+    var t=new TextBlock{Text=when,FontFamily=Ui.Mono,FontSize=11,Foreground=Ui.B("Secondary"),Margin=new Thickness(0,2,0,0)};Grid.SetColumn(content,1);row.Children.Add(t);row.Children.Add(content);
+    list.Children.Add(new Border{BorderBrush=Ui.B("Line"),BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(0,10,0,10),Child=row});
+   }
+  }
+ }
+
+ // ================= Réglages =================
+ sealed class SettingsView : View {
+  public override string Title{get{return "Réglages";}}
+  public override string Subtitle{get{return "Connexion, accès et préférences.";}}
+  readonly TextBox host=Ui.Input(),user=Ui.Input(),sshPort=Ui.Input(),remotePort=Ui.Input(),keyPath=Ui.Input(),clientId=Ui.Input();
+  readonly PasswordBox secret=new PasswordBox();readonly CheckBox autoConnect=new CheckBox{Content="Connexion à l’ouverture"},clearSecret=new CheckBox{Content="Effacer le secret enregistré"};
+  readonly TextBlock status=Ui.Small(""),secretHint=Ui.Small("");bool dirty;
+  public SettingsView(){
+   secret.Style=Ui.S("DkPassword");
+   var pick=Ui.Btn("Parcourir",()=>{using(var d=new System.Windows.Forms.OpenFileDialog{Filter="Clé SSH (*.pem)|*.pem|Tous les fichiers|*.*"})if(d.ShowDialog(Main.Owner32)==System.Windows.Forms.DialogResult.OK){keyPath.Text=d.FileName;dirty=true;}return Task.FromResult(0);});
+   var keyRow=new DockPanel();DockPanel.SetDock(pick,Dock.Right);pick.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(pick);keyRow.Children.Add(keyPath);
+   var form=new Grid();form.ColumnDefinitions.Add(new ColumnDefinition());form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(18)});form.ColumnDefinitions.Add(new ColumnDefinition());
+   Action<FrameworkElement,int,int,int> put=(el,row,col,span)=>{while(form.RowDefinitions.Count<=row)form.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});el.Margin=new Thickness(0,0,0,14);Grid.SetRow(el,row);Grid.SetColumn(el,col);Grid.SetColumnSpan(el,span);form.Children.Add(el);};
+   put(Ui.Field("Serveur AWS",host),0,0,1);put(Ui.Field("Utilisateur SSH",user),0,2,1);put(Ui.Field("Port SSH",sshPort),1,0,1);put(Ui.Field("Port PufferPanel",remotePort),1,2,1);
+   put(Ui.Field("Clé privée .pem",keyRow),2,0,3);put(Ui.Field("Client ID OAuth2",clientId),3,0,1);put(Ui.Stack(4,Ui.Field("Secret OAuth2",secret),secretHint),3,2,1);
+   foreach(var tb in new[]{host,user,sshPort,remotePort,keyPath,clientId})tb.TextChanged+=(o,e)=>dirty=true;
+   secret.PasswordChanged+=(o,e)=>dirty=true;autoConnect.Click+=(o,e)=>dirty=true;clearSecret.Click+=(o,e)=>dirty=true;
+   var note=new Border{Background=Ui.B("Soft"),CornerRadius=new CornerRadius(9),Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,16),Child=Ui.T("Vos réglages sont conservés sur ce compte Windows. Laissez le secret vide pour garder sa valeur actuelle.",12.5,"SoftText")};
+   var access=Ui.Panel("Connexion et accès",status,Ui.Stack(0,note,form,Ui.Row(autoConnect,clearSecret),Ui.Row(Ui.Btn("Enregistrer les réglages",Save,"DkPrimary"),Ui.Small("Une reconnexion sera nécessaire."))));
+   // Langue de l'interface : appliquée au prochain lancement (les écrans sont construits à l'ouverture).
+   foreach(var o in new[]{L.T("Automatique (langue de Windows)","Automatic (Windows language)"),"Français","English"})language.Items.Add(o);
+   language.SelectionChanged+=async(o,e)=>{if(loadingLanguage)return;string v=language.SelectedIndex==1?"fr":language.SelectedIndex==2?"en":"";
+    await Ui.Run(async()=>{await Main.Call("language",new Dictionary<string,object>{{"language",v}});Main.ShowNotice(L.T("Langue enregistrée : elle s’applique au prochain lancement de Disdock.","Language saved: it applies the next time Disdock starts."));});};
+   var prefs=Ui.Panel(L.T("Préférences","Preferences"),null,Ui.Stack(10,Ui.Field(L.T("Langue de l’interface","Interface language"),language)));
+   prefs.Margin=new Thickness(0,16,0,0);
+   Root=Ui.Stack(0,access,prefs);
+  }
+  readonly ComboBox language=new ComboBox{MinWidth=260,HorizontalAlignment=HorizontalAlignment.Left};bool loadingLanguage;
+  async Task Save(){
+   int ssh,remote;int.TryParse(sshPort.Text.Trim(),out ssh);int.TryParse(remotePort.Text.Trim(),out remote);
+   var values=new Dictionary<string,object>{{"host",host.Text},{"user",user.Text},{"keyPath",keyPath.Text},{"clientId",clientId.Text},{"secret",secret.Password},{"sshPort",ssh},{"remotePort",remote},{"autoConnect",autoConnect.IsChecked==true},{"clearSecret",clearSecret.IsChecked==true}};
+   await Main.Call("settings",values);dirty=false;secret.Clear();clearSecret.IsChecked=false;Main.S=Main.Bridge.Snapshot();Render();Main.ShowNotice("Réglages enregistrés. Cliquez sur Connecter.");
+  }
+  public override void Render(){
+   var c=Json.Get(Main.S,"settings");string lang=Json.Str(c,"language");loadingLanguage=true;language.SelectedIndex=lang=="fr"?1:lang=="en"?2:0;loadingLanguage=false;if(dirty)return;
+   host.Text=Json.Str(c,"host");user.Text=Json.Str(c,"user");sshPort.Text=Json.Str(c,"sshPort");remotePort.Text=Json.Str(c,"remotePort");keyPath.Text=Json.Str(c,"keyPath");clientId.Text=Json.Str(c,"clientId");autoConnect.IsChecked=Json.Bool(c,"autoConnect");
+   bool has=Json.Bool(c,"hasSecret");secretHint.Text=has?"Secret enregistré : laisser vide pour le conserver.":"Saisir le secret PufferPanel.";status.Text=has?"Profil actuel chargé":"Accès API à configurer";dirty=false;
+  }
+ }
+}

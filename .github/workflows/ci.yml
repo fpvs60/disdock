@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: .\build.ps1
+      - name: Logic tests
+        run: .\test.ps1 -SkipUi
+      - name: WPF self-test
+        # Hosted runners have no interactive desktop guarantee: report, don't block.
+        continue-on-error: true
+        run: .\test.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Disdock-preview
+          path: app/dist/Disdock.exe
+          retention-days: 7

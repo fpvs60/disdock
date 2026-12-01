@@ -1,0 +1,44 @@
+name: Release
+
+# Push a tag such as v0.2.0 after setting AssemblyVersion("0.2.0.0") in app/Program.cs.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: .\build.ps1
+      - name: Tests
+        run: .\test.ps1 -SkipUi
+      - name: Check version
+        run: |
+          $tag=$env:GITHUB_REF_NAME
+          if($tag -notmatch '^v(\d+)\.(\d+)\.(\d+)$'){throw "Tag must look like v1.2.3 (got $tag)"}
+          $expected="$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+          $actual=(Get-Item dist\Disdock.exe).VersionInfo.FileVersion
+          if($actual -ne $expected){throw "Program.cs says $actual but the tag expects $expected"}
+          "VERSION=$expected" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Package
+        run: |
+          $stage=Join-Path $env:RUNNER_TEMP 'package'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item dist\Disdock.exe $stage
+          $hash=(Get-FileHash (Join-Path $stage 'Disdock.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest=@{version=$env:VERSION;files=@{'Disdock.exe'=$hash}} | ConvertTo-Json -Compress
+          [IO.File]::WriteAllText((Join-Path $stage 'manifest.json'),$manifest,(New-Object Text.UTF8Encoding $false))
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath Disdock-Windows-x64.zip -Force
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME Disdock-Windows-x64.zip --title "Disdock $env:GITHUB_REF_NAME" --generate-notes

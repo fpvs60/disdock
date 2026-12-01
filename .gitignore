@@ -1,0 +1,22 @@
+# Build output and test captures
+app/dist/
+app/dist-*/
+app/checks/
+*.exe
+*.pdb
+*.zip
+
+# Secrets: never commit keys, tokens or local settings
+*.pem
+*.key
+.env
+.env.*
+*.dat
+
+# Editors / OS
+.vs/
+.vscode/
+*.suo
+*.user
+Thumbs.db
+.DS_Store
