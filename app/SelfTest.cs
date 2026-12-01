@@ -18,7 +18,7 @@ namespace DockApp {
    var config=new Settings{ClientId="test-client",ClientSecret="must-not-reach-ui"};
    var controller=new DockController(config,new Api("http://127.0.0.1:1",config,CancellationToken.None));
    controller.Bots=new List<Bot>{new Bot{Id="a",Name="Aurora",Running=true,Memory=257949696,Cpu=4},new Bot{Id="b",Name="Pixel",Running=false,Memory=0,Cpu=0}};
-   controller.Selected="a";controller.ApiReady=true;
+   controller.Selected="a";controller.ApiReady=true;controller.TestAgent="disdockd";
    controller.Logs="16:12:03 INFO Connexion à Discord.\n16:12:04 WARNING Latence élevée.\n16:12:05 ERROR Token refusé.\n16:12:06 INFO Prêt.\n";
    controller.Record("sauvegarde","success","a","Sauvegarde vérifiée","Avant enregistrement · app.py",120);
    controller.Record("santé","error","b","Authentification Discord refusée","Vérifiez le token dans Configuration.",800);

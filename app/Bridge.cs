@@ -75,6 +75,8 @@ namespace DockApp {
      case "clearConsole":Controller.ClearConsole(Json.Str(data,"bot"));break;
      case "command":await Controller.Command(Json.Str(data,"text"));break;
      case "panel":Controller.OpenPanel();break;
+     case "botCreate":result=await Controller.CreateBot(data);break;
+     case "botInstall":await Controller.InstallBot();break;
      case "files":result=await Controller.Files(Json.Str(data,"folder"));break;
      case "read":result=await Controller.OpenFile(Json.Str(data,"path"),false);break;
      case "new":result=await Controller.OpenFile(Json.Str(data,"path"),true);break;

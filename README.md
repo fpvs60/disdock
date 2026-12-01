@@ -6,7 +6,7 @@
 
 Disdock is a native Windows app (WPF, no Electron) that connects to your own Linux server (an AWS EC2 instance, a VPS…) over SSH and lets you run your Discord bots there: start/stop, live console, files, configuration, server monitoring, and an activity log. Secrets stay on your machine, encrypted for your Windows account.
 
-> **Status: early development (0.1).** The app works today with a server running [PufferPanel](https://www.pufferpanel.com/). The roadmap below replaces that dependency with `disdockd`, a small open-source agent that Disdock installs on your server.
+> **Status: early development.** On the server, Disdock talks to **`disdockd`**, a small open-source Go agent from this repository (servers running [PufferPanel](https://www.pufferpanel.com/) still work too).
 
 ## Features (today)
 
@@ -25,7 +25,7 @@ Disdock is a native Windows app (WPF, no Electron) that connects to your own Lin
 | Phase | Content |
 |---|---|
 | 1 | Foundations: bots-only app, public repo, update notifications, EN/FR ✅ |
-| 2 | `disdockd`: Go agent on the server (systemd), one isolated service per bot, logs, metrics |
+| 2 | `disdockd`: Go agent on the server (systemd), one isolated service per bot, logs, metrics ✅ |
 | 3 | Bot templates: Node.js, TypeScript, Python, Go, Rust |
 | 4 | GitHub integration: link a repo/branch, automatic deploy on push (agent polls GitHub), rollback |
 | 5 | First-run guide: create/connect the EC2 instance, SSH key, install `disdockd`, first bot |
@@ -37,14 +37,41 @@ Disdock is a native Windows app (WPF, no Electron) that connects to your own Lin
 2. Extract it anywhere (for example `%LOCALAPPDATA%\Programs\Disdock`) and run `Disdock.exe`.
 3. Requires Windows 10/11 with .NET Framework 4.8 (built in).
 
+## Server agent: disdockd
+
+`disdockd` runs on your Linux server (Ubuntu, Debian, Amazon Linux… with systemd, x86-64 or ARM64) and only listens on `127.0.0.1`: Disdock reaches it through your SSH tunnel.
+
+- **One isolated service per bot**: its own Linux user, read-only system, private `/tmp`, no access to other bots or to the agent configuration, memory and CPU caps.
+- **Secrets** (bot token, variables) are kept in a root-only file that systemd hands to the bot when it starts.
+- **Files** are confined to the bot folder (no `../`, no symbolic-link escape).
+- **Install command** (`npm ci`, `pip install -r requirements.txt`, `go build`, `cargo build`…) runs as the bot user; its output shows in the console.
+- **Started bots come back after a reboot**; stopped bots stay stopped.
+
+Install or update it on the server:
+
+```sh
+curl -fsSLO https://github.com/fpvs60/disdock/releases/latest/download/install.sh
+sudo sh install.sh
+```
+
+The first install prints `DISDOCK_CLIENT_ID` and `DISDOCK_CLIENT_SECRET`: paste them in **Disdock → Settings** (agent port `7745`). Install the language runtimes your bots need (Node.js, Python, Go, Rust) on the server.
+
 ## Build from source
 
-No SDK needed: Disdock compiles with the C# compiler shipped with Windows.
+No SDK needed for the app: it compiles with the C# compiler shipped with Windows.
 
 ```powershell
 cd app
 .\build.ps1        # → app\dist\Disdock.exe
 .\test.ps1         # logic suites + WPF self-test at 4 window sizes
+```
+
+The agent needs Go 1.25+:
+
+```sh
+cd daemon
+go test ./...                  # unit tests (any OS)
+sudo sh e2e.sh ./disdockd      # end-to-end test, only on a throwaway Linux VM with systemd
 ```
 
 ## Publishing a release (maintainers)
@@ -71,7 +98,7 @@ cd app
 
 Disdock est une application Windows native (WPF, sans Electron) qui se connecte en SSH à votre serveur Linux (instance AWS EC2, VPS…) pour y faire tourner vos bots Discord : démarrage/arrêt, console en direct, fichiers, configuration, supervision du serveur et journal d'activité. Les secrets restent sur votre machine, chiffrés pour votre compte Windows.
 
-> **État : développement initial (0.1).** L'application fonctionne aujourd'hui avec un serveur équipé de [PufferPanel](https://www.pufferpanel.com/). La feuille de route remplace cette dépendance par `disdockd`, un petit agent open source que Disdock installe sur votre serveur.
+> **État : développement initial.** Sur le serveur, Disdock dialogue avec **`disdockd`**, un petit agent open source en Go fourni dans ce dépôt (les serveurs équipés de [PufferPanel](https://www.pufferpanel.com/) restent pris en charge).
 
 ### Fonctionnalités (aujourd'hui)
 
@@ -89,6 +116,17 @@ Disdock est une application Windows native (WPF, sans Electron) qui se connecte 
 
 1. Téléchargez `Disdock-Windows-x64.zip` depuis la [dernière publication](https://github.com/fpvs60/disdock/releases/latest).
 2. Décompressez-le (par exemple dans `%LOCALAPPDATA%\Programs\Disdock`) et lancez `Disdock.exe`.
+
+### Agent serveur : disdockd
+
+Il tourne sur votre serveur Linux (systemd) et n'écoute que sur `127.0.0.1` : Disdock l'atteint par le tunnel SSH. Chaque bot a son propre utilisateur Linux et un service isolé (système en lecture seule, plafonds mémoire et CPU) ; ses secrets sont dans un fichier lisible par root seulement ; ses fichiers restent confinés à son dossier.
+
+```sh
+curl -fsSLO https://github.com/fpvs60/disdock/releases/latest/download/install.sh
+sudo sh install.sh
+```
+
+La première installation affiche `DISDOCK_CLIENT_ID` et `DISDOCK_CLIENT_SECRET` : collez-les dans **Disdock → Réglages** (port de l'agent `7745`).
 
 ### Compiler
 

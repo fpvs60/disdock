@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  app:
     runs-on: windows-latest
     defaults:
       run:
@@ -25,8 +25,30 @@ jobs:
         # Hosted runners have no interactive desktop guarantee: report, don't block.
         continue-on-error: true
         run: .\test.ps1
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: Disdock-preview
           path: app/dist/Disdock.exe
           retention-days: 7
+
+  agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: daemon
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.mod
+      - name: Vet and unit tests
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -race ./...
+      - name: Build
+        run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=ci-${GITHUB_SHA::7}" -o disdockd .
+      - name: End-to-end on systemd
+        # Real install, sandboxed bot, files, variables, logs, stop and delete.
+        run: sudo sh ./e2e.sh ./disdockd

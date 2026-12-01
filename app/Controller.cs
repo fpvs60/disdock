@@ -62,7 +62,31 @@ namespace DockApp {
   public DockController(Settings config):this(config,null){}
   internal DockController(Settings config,Api testApi,BackupVault testVault=null,TokenVerifier testVerifier=null){Config=config;api=testApi;testBackend=testApi!=null;journal=new ActivityJournal(memory:testBackend);vault=testVault??new BackupVault();verifier=testVerifier??new TokenVerifier();backupEnabled=!testBackend||testVault!=null;}
   public bool Connected {get{return testBackend||tunnel!=null&&tunnel.Alive;}}
-  public object Snapshot(){return new {connected=Connected,connecting=Connecting,apiReady=ApiReady,busy=ActionBusy,fileBusy=FileBusy,fileOperation=new{done=FileDone,total=FileTotal,label=FileLabel},host=Config.Host,error=Error,selected=Selected,logs=Logs,activity=Activity.ToArray(),events=journal.Snapshot(),activityWarning=journal.Warning,bots=Bots.Select(b=>new{id=b.Id,name=b.Name,expectedStopped=manualStops.Contains(b.Id),running=b.Running,installing=b.Installing,memory=b.Memory,cpu=b.Cpu,state=b.State,health=checks.ContainsKey(b.Id)?checks[b.Id].Snapshot():null}).ToArray(),settings=PublicSettings()};}
+  public string TestAgent="";
+  public string Agent{get{return testBackend?TestAgent:tunnel!=null&&Connected?tunnel.Agent??"":"";}}
+  // disdockd : création d'un bot (utilisateur Linux et service systemd isolés), puis sélection.
+  public async Task<object> CreateBot(object data){
+   Require();if(Agent!="disdockd")throw new Exception(L.T("La création depuis Disdock nécessite l’agent disdockd.","Creating bots from Disdock requires the disdockd agent."));
+   if(ActionBusy||FileBusy)throw new Exception(L.T("Une opération est déjà en cours.","An operation is already running."));
+   var current=api;int g=generation;ActionBusy=true;Notify();
+   try{
+    var body=Encoding.UTF8.GetBytes(Json.Encode(new{name=Json.Str(data,"name").Trim(),runtime=Json.Str(data,"runtime"),start=Json.Str(data,"start").Trim(),install=Json.Str(data,"install").Trim()}));
+    var created=Json.Decode(Encoding.UTF8.GetString(await current.Request("POST","/api/servers",body)));string id=Json.Str(created,"id");
+    if(g!=generation)throw new Exception(L.T("La connexion a changé.","The connection changed."));
+    Record("bot","success",id,L.T("Bot créé","Bot created"),Json.Str(created,"name"));
+    await Refresh(true);if(Bots.Any(b=>b.Id==id)){Selected=id;logRevision++;Logs="";epoch=0;}
+    return created;
+   }finally{if(g==generation)ActionBusy=false;Notify();}
+  }
+  // disdockd : lance la commande d'installation (npm ci, pip install…) sous l'utilisateur du bot.
+  public async Task InstallBot(){
+   string id=RequireBot();if(Agent!="disdockd")throw new Exception(L.T("Installation disponible avec l’agent disdockd.","Install is available with the disdockd agent."));
+   if(ActionBusy||FileBusy)throw new Exception(L.T("Une action est déjà en cours.","An action is already running."));
+   var current=api;int g=generation;ActionBusy=true;Notify();
+   try{await current.Request("POST",Api.Root(id)+"/install");Note(L.T("Installation lancée : suivez-la dans la console.","Install started: follow it in the console."));Record("bot","success",id,L.T("Installation lancée","Install started"));await Refresh();}
+   finally{if(g==generation)ActionBusy=false;Notify();}
+  }
+  public object Snapshot(){return new {agent=Agent,connected=Connected,connecting=Connecting,apiReady=ApiReady,busy=ActionBusy,fileBusy=FileBusy,fileOperation=new{done=FileDone,total=FileTotal,label=FileLabel},host=Config.Host,error=Error,selected=Selected,logs=Logs,activity=Activity.ToArray(),events=journal.Snapshot(),activityWarning=journal.Warning,bots=Bots.Select(b=>new{id=b.Id,name=b.Name,expectedStopped=manualStops.Contains(b.Id),running=b.Running,installing=b.Installing,memory=b.Memory,cpu=b.Cpu,state=b.State,health=checks.ContainsKey(b.Id)?checks[b.Id].Snapshot():null}).ToArray(),settings=PublicSettings()};}
   public object PublicSettings(){return new{host=Config.Host,user=Config.User,keyPath=Config.KeyPath,sshPort=Config.SshPort,remotePort=Config.RemotePort,clientId=Config.ClientId,hasSecret=!string.IsNullOrEmpty(Config.ClientSecret),autoConnect=Config.AutoConnect,language=Config.Language};}
   public void Notify(){if(!disposed&&Changed!=null)Changed(Snapshot());}
   void Note(string text){Activity.Insert(0,DateTime.Now.ToString("HH:mm:ss")+"  "+text);if(Activity.Count>200)Activity.RemoveAt(Activity.Count-1);}
@@ -70,7 +94,7 @@ namespace DockApp {
    if(Connecting||Connected){Disconnect();return;}
    int g=++generation;Connecting=true;Error="";session=new CancellationTokenSource();var token=session.Token;var current=new Tunnel();tunnel=current;Notify();
    try{await current.Start(Config,token);if(g!=generation)return;Connecting=false;Note("Tunnel SSH connecté.");
-    if(string.IsNullOrWhiteSpace(Config.ClientId)||string.IsNullOrWhiteSpace(Config.ClientSecret)){Error="Tunnel connecté — renseignez l’accès API PufferPanel dans Réglages pour retrouver vos bots.";Notify();return;}
+    if(string.IsNullOrWhiteSpace(Config.ClientId)||string.IsNullOrWhiteSpace(Config.ClientSecret)){Error=L.T("Tunnel connecté — renseignez l’identifiant et le secret de l’agent dans Réglages pour retrouver vos bots.","Tunnel connected — enter the agent id and secret in Settings to see your bots.");Notify();return;}
     api=new Api(current.BaseUrl,Config,token);await Refresh();
    }catch(Exception ex){if(g==generation){Disconnect();Error=ex is OperationCanceledException?"Connexion annulée.":ex.Message;}}
    finally{if(g==generation)Connecting=false;Notify();}
@@ -88,7 +112,7 @@ namespace DockApp {
   }
   async Task ReadLogs(Api current,string id,int g){await consoleLock.WaitAsync(current.Cancel);try{if(g!=generation||id!=Selected)return;int revision=logRevision;var data=await current.Get(Api.Root(id)+"/console?time="+epoch);if(g!=generation||id!=Selected)return;epoch=(long)Json.Num(data,"epoch");if(revision!=logRevision)return;string text=TextSafety.CleanConsole(TextSafety.ConsoleLogs(data));if(text.Length>0){Logs+=text.Replace("\r\n","\n");if(Logs.Length>180000)Logs=Logs.Substring(Logs.Length-120000);}}finally{consoleLock.Release();}}
   public void ClearConsole(string expectedBot){if(Selected==""||Selected!=expectedBot)throw new Exception("Le bot sélectionné a changé. Relancez l'action.");logRevision++;Logs="";Note("Affichage de la console vidé.");Notify();}
-  void Require(){if(api==null||!Connected||!ApiReady)throw new Exception("Connectez le tunnel et l’API PufferPanel avant cette action.");}
+  void Require(){if(api==null||!Connected||!ApiReady)throw new Exception(L.T("Connectez Disdock au serveur avant cette action.","Connect Disdock to the server first."));}
   string RequireBot(){Require();if(Selected==""||!Bots.Any(b=>b.Id==Selected))throw new Exception("Sélectionnez un bot.");return Selected;}
   public async Task Select(string id){Require();if(!Bots.Any(b=>b.Id==id))throw new Exception("Bot inaccessible.");if(id!=Selected){Selected=id;logRevision++;Logs="";epoch=0;Notify();}int g=generation;await ReadLogs(api,id,g);Notify();}
   public async Task Action(string action){string id=RequireBot();if(ActionBusy||FileBusy)throw new Exception("Une action est déjà en cours.");if(!new[]{"start","stop","restart"}.Contains(action))throw new Exception("Action inconnue.");int g=generation;var current=api;ActionBusy=true;Notify();try{StartupCheck watch=null;if(action!="stop"){var baseline=await current.Get(Api.Root(id)+"/console?time=0");if(g!=generation)throw new Exception("La connexion a changé.");watch=new StartupCheck{Cursor=(long)Json.Num(baseline,"epoch"),Began=DateTime.UtcNow};}await current.Action(id,action);if(g==generation){if(watch!=null)checks[id]=watch;else checks.Remove(id);if(action=="stop")manualStops.Add(id);else manualStops.Remove(id);Note(Bots.First(b=>b.Id==id).Name+" : "+action+" demandé.");await Refresh();}}finally{if(g==generation)ActionBusy=false;Notify();}}
@@ -100,7 +124,7 @@ namespace DockApp {
   public async Task<object> Import(string dir,IWin32Window owner){string id=RequireBot();if(FileBusy||ActionBusy)throw new Exception("Une opération sur les fichiers est en cours.");var current=api;int g=generation;importer=null;FileBusy=true;Notify();try{using(var picker=new OpenFileDialog{Multiselect=true,Title="Importer dans "+Bots.First(b=>b.Id==id).Name+" : /"+FileExplorer.Normalize(dir)}){if(picker.ShowDialog(owner)!=DialogResult.OK)return null;var plan=new FileImporter(current,id,ServerIdentity,Bots.First(b=>b.Id==id).Name,()=>{if(g!=generation||id!=Selected)throw new Exception("La connexion ou le bot a changé. Relancez l'import.");},testBackend);var result=await plan.Prepare(dir,picker.FileNames);importer=plan;return result;}}finally{if(g==generation){FileBusy=false;Notify();}}}
   public void CancelImport(){importer=null;}
   public async Task<object> ApplyImport(string ticket,object choices,string expectedBot){string id=RequireBot();if(id!=expectedBot||importer==null)throw new Exception("Le bot ou la préparation a changé. Relancez l'import.");if(FileBusy||ActionBusy)throw new Exception("Une opération sur les fichiers est en cours.");int g=generation;var plan=importer;FileBusy=true;Notify();try{var result=await plan.Apply(ticket,choices);importer=null;Note("Import vérifié dans "+Bots.First(b=>b.Id==id).Name+".");var outcome=Json.Decode(Json.Encode(result));Record("fichiers","success",id,"Import relu et vérifié",Json.Num(outcome,"imported")+" importé(s), "+Json.Num(outcome,"skipped")+" ignoré(s), "+Json.Num(outcome,"renamed")+" conservé(s) sous un autre nom. Sauvegarde : "+Json.Str(outcome,"backup"));return result;}finally{if(g==generation){FileBusy=false;Notify();}}}
-  public async Task Download(string path,IWin32Window owner){string id=RequireBot();Api.FilePath(path);var current=api;using(var picker=new SaveFileDialog{FileName=Path.GetFileName(path),Title="Télécharger depuis PufferPanel"}){if(picker.ShowDialog(owner)!=DialogResult.OK)return;byte[] bytes=await current.Request("GET",Api.Root(id)+"/file/"+Api.FilePath(path));File.WriteAllBytes(picker.FileName,bytes);Note("Téléchargement terminé.");Notify();}}
+  public async Task Download(string path,IWin32Window owner){string id=RequireBot();Api.FilePath(path);var current=api;using(var picker=new SaveFileDialog{FileName=Path.GetFileName(path),Title=L.T("Télécharger depuis le serveur","Download from the server")}){if(picker.ShowDialog(owner)!=DialogResult.OK)return;byte[] bytes=await current.Request("GET",Api.Root(id)+"/file/"+Api.FilePath(path));File.WriteAllBytes(picker.FileName,bytes);Note("Téléchargement terminé.");Notify();}}
   public async Task FileOperation(string operation,IEnumerable<string> paths,string destination,string name,string expectedBot,bool confirmed){
    string id=RequireBot();if(id!=expectedBot)throw new Exception("Le bot sélectionné a changé. Relancez l’action.");if(FileBusy||ActionBusy)throw new Exception("Une opération sur les fichiers est déjà en cours.");
    if(!new[]{"mkdir","copy","move","rename","delete"}.Contains(operation))throw new Exception("Opération inconnue.");

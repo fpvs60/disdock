@@ -32,7 +32,7 @@ namespace DockApp {
   public string Host="127.0.0.1";
   public string User="ubuntu";
   public int SshPort=22;
-  public int RemotePort=8080;
+  public int RemotePort=7745; // disdockd (PufferPanel écoute en général sur 8080)
   public string KeyPath="";
   public string ClientId="";
   public string ClientSecret="";
@@ -65,6 +65,7 @@ namespace DockApp {
  public sealed class Tunnel : IDisposable {
   Process process; IntPtr job=IntPtr.Zero; StringBuilder errors=new StringBuilder();
   public int Port {get; private set;}
+  public string Agent {get; private set;} // "disdockd" ou "pufferpanel"
   public bool Alive {get { try {return process!=null&&!process.HasExited;}catch{return false;} }}
   public string BaseUrl {get {return "http://127.0.0.1:"+Port;}}
   public static string Quote(string s) { return "\""+s.Replace("\"","\\\"")+"\""; }
@@ -93,14 +94,14 @@ namespace DockApp {
       if(!Alive) {process.WaitForExit(); throw new Exception(FriendlyError());}
       try {
        using(var response=await probe.GetAsync(BaseUrl+"/",cancel)) {
-        if((int)response.StatusCode>=200&&(int)response.StatusCode<400) return;
-        throw new InvalidOperationException("Le tunnel répond, mais PufferPanel renvoie HTTP "+(int)response.StatusCode+".");
+        if((int)response.StatusCode>=200&&(int)response.StatusCode<400){string body=response.Content==null?"":await response.Content.ReadAsStringAsync();Agent=body.Contains("\"name\":\"disdockd\"")?"disdockd":"pufferpanel";return;}
+        throw new InvalidOperationException(L.T("Le tunnel répond, mais l’agent du serveur renvoie HTTP ","The tunnel answers, but the server agent returns HTTP ")+(int)response.StatusCode+".");
        }
       }catch(HttpRequestException){} catch(TaskCanceledException){cancel.ThrowIfCancellationRequested();}
       await Task.Delay(350,cancel);
      }
     }
-    throw new Exception("Le tunnel est ouvert, mais PufferPanel ne répond pas. Vérifiez le service pufferpanel et le port distant.");
+    throw new Exception(L.T("Le tunnel est ouvert, mais l’agent ne répond pas. Vérifiez le service (systemctl status disdockd) et le port distant dans Réglages.","The tunnel is open, but the agent does not answer. Check the service (systemctl status disdockd) and the remote port in Settings."));
    } catch { Dispose(); throw; }
   }
   string FriendlyError() {
@@ -147,11 +148,11 @@ namespace DockApp {
    await authLock.WaitAsync(Cancel);
    try {
     if(!force&&token!=""&&DateTime.UtcNow<expiry)return;
-    if(string.IsNullOrWhiteSpace(settings.ClientId)||string.IsNullOrWhiteSpace(settings.ClientSecret)) throw new Exception("Ajoutez un identifiant client et un secret OAuth2 PufferPanel dans Réglages. Ce ne sont pas vos identifiants AWS ni le token Discord.");
+    if(string.IsNullOrWhiteSpace(settings.ClientId)||string.IsNullOrWhiteSpace(settings.ClientSecret)) throw new Exception(L.T("Ajoutez l’identifiant et le secret de l’agent dans Réglages (affichés par l’installation de disdockd). Ce ne sont ni vos identifiants AWS ni le token Discord.","Add the agent id and secret in Settings (printed when disdockd is installed). They are neither your AWS credentials nor the Discord token."));
     using(var req=new HttpRequestMessage(HttpMethod.Post,"/oauth2/token")) {
      req.Content=new FormUrlEncodedContent(new Dictionary<string,string>{{"grant_type","client_credentials"},{"client_id",settings.ClientId},{"client_secret",settings.ClientSecret}});
-     using(var response=await http.SendAsync(req,Cancel)) {if(!response.IsSuccessStatusCode)throw new Exception("Authentification PufferPanel refusée (HTTP "+(int)response.StatusCode+"). Vérifiez le client OAuth2 et son secret.");
-      var data=Json.Decode(await response.Content.ReadAsStringAsync());token=Json.Str(data,"access_token");if(token=="")throw new Exception("PufferPanel n’a pas renvoyé de jeton d’accès.");
+     using(var response=await http.SendAsync(req,Cancel)) {if(!response.IsSuccessStatusCode)throw new Exception(L.T("Authentification refusée par l’agent (HTTP ","Authentication refused by the agent (HTTP ")+(int)response.StatusCode+L.T("). Vérifiez l’identifiant et le secret dans Réglages.","). Check the id and secret in Settings."));
+      var data=Json.Decode(await response.Content.ReadAsStringAsync());token=Json.Str(data,"access_token");if(token=="")throw new Exception(L.T("L’agent n’a pas renvoyé de jeton d’accès.","The agent returned no access token."));
       expiry=DateTime.UtcNow.AddSeconds(Math.Max(5,Json.Num(data,"expires_in")-30));
      }
     }
@@ -168,7 +169,7 @@ namespace DockApp {
       if(!response.IsSuccessStatusCode) {
        int code=(int)response.StatusCode;
        // Never echo request contents or arbitrary response text (could include tokens).
-       throw new Exception(code==403?"PufferPanel refuse cette opération : droits API insuffisants (403).":code==404?"Ressource introuvable sur PufferPanel (404).":"PufferPanel a renvoyé HTTP "+code+". Consultez sa console pour les détails.");
+       throw new Exception(code==403?L.T("L’agent refuse cette opération : droits insuffisants (403).","The agent refuses this operation: insufficient rights (403)."):code==404?L.T("Ressource introuvable sur le serveur (404).","Not found on the server (404)."):code==409?L.T("Une autre opération est en cours pour ce bot (409). Réessayez dans un instant.","Another operation is running for this bot (409). Try again in a moment."):code==501?L.T("Cette opération n’est pas prise en charge par l’agent du serveur (501).","The server agent does not support this operation (501)."):code==400?L.T("Requête refusée par l’agent (400) : vérifiez les valeurs saisies.","Request refused by the agent (400): check the values you entered."):L.T("L’agent a renvoyé HTTP ","The agent returned HTTP ")+code+L.T(". Détails : journalctl -u disdockd sur le serveur.",". Details: journalctl -u disdockd on the server."));
       }
       return response.Content==null?new byte[0]:await response.Content.ReadAsByteArrayAsync();
      }

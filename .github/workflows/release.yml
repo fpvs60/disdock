@@ -9,7 +9,36 @@ permissions:
   contents: write
 
 jobs:
+  agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: daemon
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.mod
+      - name: Tests
+        run: go vet ./... && go test ./...
+      - name: Build
+        run: |
+          mkdir -p ../out
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME}" -o ../out/disdockd-linux-$arch .
+            (cd ../out && sha256sum disdockd-linux-$arch > disdockd-linux-$arch.sha256)
+          done
+          cp install.sh ../out/install.sh
+      - name: End-to-end on systemd
+        run: sudo sh ./e2e.sh ../out/disdockd-linux-amd64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent
+          path: out/*
+
   release:
+    needs: agent
     runs-on: windows-latest
     defaults:
       run:
@@ -17,6 +46,10 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: agent
+          path: agent
       - name: Build
         run: .\build.ps1
       - name: Tests
@@ -41,4 +74,6 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME Disdock-Windows-x64.zip --title "Disdock $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          $agent=Get-ChildItem ..\agent -File | ForEach-Object { $_.FullName }
+          gh release create $env:GITHUB_REF_NAME Disdock-Windows-x64.zip @agent --title "Disdock $env:GITHUB_REF_NAME" --generate-notes

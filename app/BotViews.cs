@@ -35,14 +35,14 @@ namespace DockApp {
   readonly UniformGrid cards=new UniformGrid{Columns=2};readonly Dictionary<string,BotCard> cardById=new Dictionary<string,BotCard>();
   readonly Border empty;readonly TextBlock emptyTitle=Ui.T("Votre espace est prêt.",15,"Text",true),emptyText=Ui.Small("Connectez Disdock à votre serveur pour retrouver vos bots.");
   readonly Border workspace;readonly DockPanel wsLayout=new DockPanel();readonly TextBlock wsName=Ui.H2(""),wsState=Ui.Small("");
-  readonly Button start,restart,stop;readonly Dictionary<string,Button> tabs=new Dictionary<string,Button>();readonly Border tabBody=new Border{Padding=new Thickness(20,14,20,16)};
+  readonly Button start,restart,stop,install;readonly Dictionary<string,Button> tabs=new Dictionary<string,Button>();readonly Border tabBody=new Border{Padding=new Thickness(20,14,20,16)};
   string tab="console",selected="";bool fileMode;
   internal readonly ConsolePanel Console;internal readonly ConfigPanel Config;internal readonly ExplorerPanel Explorer;
 
   public BotsView(){
    Console=new ConsolePanel(this);Config=new ConfigPanel(this);Explorer=new ExplorerPanel(this);
    panelBtn=Ui.Btn("PufferPanel ↗",()=>Main.Call("panel"),"DkQuiet");
-   addBtn=Ui.Btn("＋ Ajouter un bot",async()=>{if(Dialogs.Confirm(Main,"Ajouter un bot","La création et l’installation s’effectuent dans PufferPanel. Revenez ensuite ici et cliquez sur Actualiser."))await Main.Call("panel");},"DkPrimary");
+   addBtn=Ui.Btn(L.T("＋ Ajouter un bot","＋ Add a bot"),AddBot,"DkPrimary");
    addBtn.Margin=new Thickness(8,0,0,0);toolsPanel.Children.Add(panelBtn);toolsPanel.Children.Add(addBtn);
    refreshBtn=Ui.Btn("↻ Actualiser",()=>Main.Call("refresh"),"DkText");
    var listHead=new DockPanel{Margin=new Thickness(0,0,0,12)};DockPanel.SetDock(refreshBtn,Dock.Right);listHead.Children.Add(refreshBtn);count.VerticalAlignment=VerticalAlignment.Center;listHead.Children.Add(count);
@@ -52,7 +52,8 @@ namespace DockApp {
 
    start=Ui.Btn("▷ Démarrer",()=>Main.Call("action",D("action","start")));
    restart=Ui.Btn("↻ Redémarrer",()=>BotAction("restart"));stop=Ui.Btn("□ Arrêter",()=>BotAction("stop"),"DkDanger");
-   var actions=Ui.Row(start,restart,stop);
+   install=Ui.Btn(L.T("⤓ Installer les dépendances","⤓ Install dependencies"),()=>Main.Call("botInstall"));install.ToolTip=L.T("Lance la commande d’installation du bot (npm ci, pip install…) ; suivez-la dans la console.","Runs the bot install command (npm ci, pip install…); follow it in the console.");
+   var actions=Ui.Row(install,start,restart,stop);
    var nameRow=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};nameRow.Children.Add(new Ellipse{Width=7,Height=7,Fill=Ui.B("Primary"),Margin=new Thickness(0,0,9,0)});nameRow.Children.Add(wsName);wsState.Margin=new Thickness(8,2,0,0);nameRow.Children.Add(wsState);
    var wsHead=new DockPanel{Margin=new Thickness(20,14,20,4)};DockPanel.SetDock(actions,Dock.Right);wsHead.Children.Add(actions);wsHead.Children.Add(nameRow);
    // Fenêtre étroite : les actions passent sous le nom au lieu de le recouvrir
@@ -92,11 +93,19 @@ namespace DockApp {
    else{workspace.Margin=new Thickness(0,16,0,0);normalStack.Children.Add(workspace);rootHost.Content=new ScrollViewer{Content=normalStack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new Thickness(0,0,6,0)};}
   }
 
+  async Task AddBot(){
+   if(Json.Str(Main.S,"agent")!="disdockd"){if(Dialogs.Confirm(Main,L.T("Ajouter un bot","Add a bot"),L.T("Avec PufferPanel, la création et l'’installation se font dans son interface. Revenez ensuite ici et cliquez sur Actualiser.","With PufferPanel, bots are created in its own interface. Come back here and click Refresh afterwards.")))await Main.Call("panel");return;}
+   var d=Dialogs.NewBot(Main);if(d==null)return;
+   await Main.Call("botCreate",d);SetTab("files");
+   Main.ShowNotice(L.T("Bot créé. Ajoutez ses fichiers ici, son token dans Configuration, puis installez ses dépendances et démarrez-le.","Bot created. Add its files here, its token in Configuration, then install its dependencies and start it."));
+  }
   public override void Render(){
    var s=Main.S;bool on=Json.Bool(s,"connected"),api=Json.Bool(s,"apiReady"),busy=Json.Bool(s,"busy"),fileBusy=Json.Bool(s,"fileBusy");
-   panelBtn.IsEnabled=addBtn.IsEnabled=on;refreshBtn.IsEnabled=api;
+   string agent=Json.Str(s,"agent");bool disdockd=agent=="disdockd";
+   panelBtn.Visibility=agent=="pufferpanel"?Visibility.Visible:Visibility.Collapsed;install.Visibility=disdockd?Visibility.Visible:Visibility.Collapsed;
+   panelBtn.IsEnabled=on;addBtn.IsEnabled=on&&(api||agent=="pufferpanel");refreshBtn.IsEnabled=api;
    var bots=St.Bots(s).ToList();
-   count.Text=api?bots.Count+" bot"+(bots.Count>1?"s":"")+" accessible"+(bots.Count>1?"s":""):"Connectez l’accès PufferPanel pour afficher vos bots.";
+   count.Text=api?bots.Count+" bot"+(bots.Count>1?"s":"")+" accessible"+(bots.Count>1?"s":""):L.T("Connectez l’agent du serveur pour afficher vos bots.","Connect the server agent to see your bots.");
    var ids=new HashSet<string>(bots.Select(b=>Json.Str(b,"id")));
    foreach(var id in cardById.Keys.Where(k=>!ids.Contains(k)).ToList()){cards.Children.Remove(cardById[id]);cardById.Remove(id);}
    foreach(var b in bots){
@@ -107,13 +116,13 @@ namespace DockApp {
    cards.Columns=Math.Max(1,Math.Min(2,bots.Count));
    empty.Visibility=bots.Count==0?Visibility.Visible:Visibility.Collapsed;
    emptyTitle.Text=api?"Aucun bot accessible.":"Votre espace est prêt.";
-   emptyText.Text=api?"Créez un bot dans PufferPanel ou vérifiez les droits de votre client API.":"Connectez Disdock à votre serveur pour retrouver vos bots.";
+   emptyText.Text=api?(disdockd?L.T("Créez votre premier bot avec « Ajouter un bot ».","Create your first bot with “Add a bot”."):L.T("Créez un bot dans PufferPanel ou vérifiez les droits de votre client API.","Create a bot in PufferPanel or check your API client rights.")):"Connectez Disdock à votre serveur pour retrouver vos bots.";
    var sel=St.Selected(s);string selId=Json.Str(s,"selected");
    if(selected!=selId){selected=selId;Explorer.Reset(selId);}
    workspace.Visibility=sel==null?Visibility.Collapsed:Visibility.Visible;
    if(sel!=null){
     wsName.Text=Json.Str(sel,"name");wsState.Text="· "+Json.Str(sel,"state");var run=St.Running(sel);
-    start.IsEnabled=!busy&&api&&run!=true;stop.IsEnabled=restart.IsEnabled=!busy&&api&&run==true;
+    start.IsEnabled=!busy&&api&&run!=true;stop.IsEnabled=restart.IsEnabled=!busy&&api&&run==true;install.IsEnabled=!busy&&api&&!Json.Bool(sel,"installing");
    }
    Console.Update(s);Config.Update(s);Explorer.Update(s);ApplyMode();
   }
@@ -134,7 +143,7 @@ namespace DockApp {
    Background=Ui.B("Panel");BorderBrush=Ui.B("Line");BorderThickness=new Thickness(1);CornerRadius=new CornerRadius(14);Padding=new Thickness(20,16,20,14);Margin=new Thickness(8,0,8,16);
    var top=new DockPanel();DockPanel.SetDock(badge,Dock.Right);badge.VerticalAlignment=VerticalAlignment.Top;top.Children.Add(badge);
    var idp=new StackPanel{Orientation=Orientation.Horizontal};idp.Children.Add(new Border{Width=36,Height=36,CornerRadius=new CornerRadius(10),Background=Ui.B("Soft"),Child=avatar,Margin=new Thickness(0,0,11,0)});
-   var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};info.Children.Add(name);info.Children.Add(Ui.Small("Serveur PufferPanel"));idp.Children.Add(info);top.Children.Add(idp);
+   var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};info.Children.Add(name);info.Children.Add(Ui.Small(L.T("Bot Discord","Discord bot")));idp.Children.Add(info);top.Children.Add(idp);
    var res=Ui.Columns(18,Stat("Mémoire",mem),Stat("CPU",cpu));res.Margin=new Thickness(0,14,0,10);
    manage=new Button{Content="Gérer →",Style=Ui.S("DkButton"),MinHeight=30,Padding=new Thickness(12,4,12,4),FontSize=12};manage.Click+=(o,e)=>onManage();
    var foot=new DockPanel();DockPanel.SetDock(manage,Dock.Right);foot.Children.Add(manage);var cap=Ui.Small("Données du serveur");cap.VerticalAlignment=VerticalAlignment.Center;foot.Children.Add(cap);
@@ -346,8 +355,8 @@ namespace DockApp {
    var keyRow=new DockPanel();DockPanel.SetDock(pick,Dock.Right);pick.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(pick);keyRow.Children.Add(keyPath);
    var form=new Grid();form.ColumnDefinitions.Add(new ColumnDefinition());form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(18)});form.ColumnDefinitions.Add(new ColumnDefinition());
    Action<FrameworkElement,int,int,int> put=(el,row,col,span)=>{while(form.RowDefinitions.Count<=row)form.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});el.Margin=new Thickness(0,0,0,14);Grid.SetRow(el,row);Grid.SetColumn(el,col);Grid.SetColumnSpan(el,span);form.Children.Add(el);};
-   put(Ui.Field("Serveur AWS",host),0,0,1);put(Ui.Field("Utilisateur SSH",user),0,2,1);put(Ui.Field("Port SSH",sshPort),1,0,1);put(Ui.Field("Port PufferPanel",remotePort),1,2,1);
-   put(Ui.Field("Clé privée .pem",keyRow),2,0,3);put(Ui.Field("Client ID OAuth2",clientId),3,0,1);put(Ui.Stack(4,Ui.Field("Secret OAuth2",secret),secretHint),3,2,1);
+   put(Ui.Field("Serveur AWS",host),0,0,1);put(Ui.Field("Utilisateur SSH",user),0,2,1);put(Ui.Field("Port SSH",sshPort),1,0,1);put(Ui.Field(L.T("Port de l’agent (disdockd : 7745)","Agent port (disdockd: 7745)"),remotePort),1,2,1);
+   put(Ui.Field("Clé privée .pem",keyRow),2,0,3);put(Ui.Field(L.T("Identifiant de l’agent (DISDOCK_CLIENT_ID)","Agent id (DISDOCK_CLIENT_ID)"),clientId),3,0,1);put(Ui.Stack(4,Ui.Field(L.T("Secret de l’agent (DISDOCK_CLIENT_SECRET)","Agent secret (DISDOCK_CLIENT_SECRET)"),secret),secretHint),3,2,1);
    foreach(var tb in new[]{host,user,sshPort,remotePort,keyPath,clientId})tb.TextChanged+=(o,e)=>dirty=true;
    secret.PasswordChanged+=(o,e)=>dirty=true;autoConnect.Click+=(o,e)=>dirty=true;clearSecret.Click+=(o,e)=>dirty=true;
    var note=new Border{Background=Ui.B("Soft"),CornerRadius=new CornerRadius(9),Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,16),Child=Ui.T("Vos réglages sont conservés sur ce compte Windows. Laissez le secret vide pour garder sa valeur actuelle.",12.5,"SoftText")};
@@ -369,7 +378,7 @@ namespace DockApp {
   public override void Render(){
    var c=Json.Get(Main.S,"settings");string lang=Json.Str(c,"language");loadingLanguage=true;language.SelectedIndex=lang=="fr"?1:lang=="en"?2:0;loadingLanguage=false;if(dirty)return;
    host.Text=Json.Str(c,"host");user.Text=Json.Str(c,"user");sshPort.Text=Json.Str(c,"sshPort");remotePort.Text=Json.Str(c,"remotePort");keyPath.Text=Json.Str(c,"keyPath");clientId.Text=Json.Str(c,"clientId");autoConnect.IsChecked=Json.Bool(c,"autoConnect");
-   bool has=Json.Bool(c,"hasSecret");secretHint.Text=has?"Secret enregistré : laisser vide pour le conserver.":"Saisir le secret PufferPanel.";status.Text=has?"Profil actuel chargé":"Accès API à configurer";dirty=false;
+   bool has=Json.Bool(c,"hasSecret");secretHint.Text=has?"Secret enregistré : laisser vide pour le conserver.":L.T("Collez le secret affiché par l’installation de disdockd.","Paste the secret printed when disdockd was installed.");status.Text=has?"Profil actuel chargé":"Accès API à configurer";dirty=false;
   }
  }
 }

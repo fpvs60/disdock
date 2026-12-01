@@ -1,0 +1,98 @@
+#!/bin/sh
+# End-to-end test on a real Linux server with systemd (the CI runs it as root on a throwaway VM).
+# Installs the agent from a local build, drives it over HTTP like the app does, then removes it.
+set -eu
+
+BIN="${1:?usage: sudo sh e2e.sh ./disdockd}"
+API="http://127.0.0.1:7745"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+OUT="$(mktemp)"
+trap 'rm -f "$OUT"' EXIT
+
+step() { echo "== $*"; }
+fail() { echo "FAIL: $*" >&2; journalctl -u disdockd -n 50 --no-pager >&2 || true; exit 1; }
+
+step "install"
+sh "$HERE/install.sh" --binary "$BIN" > "$OUT"
+cat "$OUT"
+ID="$(sed -n 's/^DISDOCK_CLIENT_ID=//p' "$OUT")"
+SECRET="$(sed -n 's/^DISDOCK_CLIENT_SECRET=//p' "$OUT")"
+[ -n "$ID" ] && [ -n "$SECRET" ] || fail "no client printed"
+[ "$(stat -c %a /etc/disdock/disdockd.json)" = 600 ] || fail "config readable by others"
+grep -q "$SECRET" /etc/disdock/disdockd.json && fail "secret stored in clear"
+
+step "re-install keeps the access"
+sh "$HERE/install.sh" --binary "$BIN" > "$OUT"
+grep -q DISDOCK_CLIENT_SECRET "$OUT" && fail "update created a new access"
+
+step "auth"
+code="$(curl -s -o /dev/null -w '%{http_code}' "$API/api/servers")"
+[ "$code" = 401 ] || fail "unauthenticated request got $code"
+TOKEN="$(curl -fsS -d grant_type=client_credentials -d "client_id=$ID" -d "client_secret=$SECRET" "$API/oauth2/token" | sed -n 's/.*"access_token":"\([0-9a-f]*\)".*/\1/p')"
+[ -n "$TOKEN" ] || fail "no token"
+call() { curl -fsS -H "Authorization: Bearer $TOKEN" "$@"; }
+
+step "create bot"
+BOT="$(call -H 'Content-Type: application/json' -d '{"name":"E2E bot","runtime":"custom","start":"sh main.sh","install":"echo installing as $(id -un) && touch installed.flag"}' "$API/api/servers" | sed -n 's/.*"id":"\([a-z0-9]*\)".*/\1/p')"
+[ -n "$BOT" ] || fail "no bot id"
+id "dd-$BOT" >/dev/null || fail "bot user missing"
+
+step "files and variables"
+cat > /tmp/e2e-main.sh <<'BOTSCRIPT'
+echo "bot ready as $(id -un) token=${DISCORD_TOKEN:-none} prefix=$PREFIX"
+if cat /etc/disdock/disdockd.json >/dev/null 2>&1; then echo "LEAK config readable"; else echo "config protected"; fi
+if touch /usr/local/bin/x 2>/dev/null; then echo "LEAK system writable"; else echo "system read-only"; fi
+if cat ../env >/dev/null 2>&1; then echo "LEAK env readable"; else echo "env protected"; fi
+touch data.txt && echo "app folder writable"
+sleep 3600
+BOTSCRIPT
+call -X PUT --data-binary @/tmp/e2e-main.sh "$API/api/servers/$BOT/file/main.sh" >/dev/null
+call -H 'Content-Type: application/json' -d '{"DISCORD_TOKEN":"e2e-token","PREFIX":"!"}' "$API/api/servers/$BOT/data" >/dev/null
+call "$API/api/servers/$BOT/file/" | grep -q '"name":"main.sh"' || fail "file not listed"
+[ "$(stat -c %U /var/lib/disdock/bots/$BOT/app/main.sh)" = "dd-$BOT" ] || fail "file not owned by the bot user"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/api/servers/$BOT/file/..%2Fenv")"
+[ "$code" != 200 ] || fail "path traversal returned 200"
+ln -s /etc/disdock/disdockd.json "/var/lib/disdock/bots/$BOT/app/leak"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/api/servers/$BOT/file/leak")"
+[ "$code" != 200 ] || fail "symlink escape returned 200"
+rm "/var/lib/disdock/bots/$BOT/app/leak"
+
+step "install command"
+call -X POST "$API/api/servers/$BOT/install" >/dev/null
+for i in $(seq 1 30); do
+  call "$API/api/servers/$BOT/status" | grep -q '"installing":false' && break
+  sleep 1
+done
+[ -f "/var/lib/disdock/bots/$BOT/app/installed.flag" ] || fail "install command did not run"
+[ "$(stat -c %U /var/lib/disdock/bots/$BOT/app/installed.flag)" = "dd-$BOT" ] || fail "install did not run as the bot user"
+
+step "start"
+call -X POST "$API/api/servers/$BOT/start" >/dev/null
+for i in $(seq 1 20); do
+  call "$API/api/servers/$BOT/console?time=0" > "$OUT"
+  grep -q "app folder writable" "$OUT" && break
+  sleep 1
+done
+cat "$OUT"; echo
+call "$API/api/servers/$BOT/status" | grep -q '"running":true' || fail "bot not running"
+grep -q "bot ready as dd-$BOT token=e2e-token prefix=!" "$OUT" || fail "bot did not get its user or variables"
+grep -q "installing as dd-$BOT" "$OUT" || fail "install output missing from the console"
+grep -q "LEAK" "$OUT" && fail "sandbox leak"
+grep -q "config protected" "$OUT" && grep -q "system read-only" "$OUT" && grep -q "env protected" "$OUT" || fail "sandbox checks incomplete"
+systemctl is-enabled --quiet "disdock-bot-$BOT.service" || fail "started bot not enabled at boot"
+sleep 2
+call "$API/api/servers/$BOT/stats" | grep -q '"memory":[1-9]' || fail "no memory figure"
+
+step "metrics"
+disdockd metrics -once | grep -q '"schema":1' || fail "metrics"
+
+step "stop and delete"
+call -X POST "$API/api/servers/$BOT/stop" >/dev/null
+sleep 2
+call "$API/api/servers/$BOT/status" | grep -q '"running":false' || fail "bot still running"
+call -X DELETE "$API/api/servers/$BOT" >/dev/null
+[ ! -e "/var/lib/disdock/bots/$BOT" ] || fail "bot folder kept"
+[ ! -e "/etc/systemd/system/disdock-bot-$BOT.service" ] || fail "unit kept"
+id "dd-$BOT" >/dev/null 2>&1 && fail "bot user kept"
+
+echo "PASS: disdockd end-to-end on $(uname -sr)"
