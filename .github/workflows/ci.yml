@@ -16,7 +16,7 @@ jobs:
         shell: powershell
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         run: .\build.ps1
       - name: Logic tests
@@ -25,7 +25,7 @@ jobs:
         # Hosted runners have no interactive desktop guarantee: report, don't block.
         continue-on-error: true
         run: .\test.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Disdock-preview
           path: app/dist/Disdock.exe
