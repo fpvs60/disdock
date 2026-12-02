@@ -27,6 +27,9 @@ type fakeSystem struct {
 	users   map[string]bool
 	builds  int
 	buildCh chan struct{}
+
+	buildFail      func(Bot) error // makes the install command fail
+	crashOnRestart bool            // next (re)start crash-loops
 }
 
 func newFake() *fakeSystem {
@@ -62,7 +65,10 @@ func (f *fakeSystem) Systemctl(action, unit string) error {
 	switch action {
 	case "start", "restart":
 		st := f.state[unit]
-		st.Active = "active"
+		st.Active, st.NRestarts = "active", 0
+		if f.crashOnRestart {
+			st.NRestarts, f.crashOnRestart = 1, false
+		}
 		f.state[unit] = st
 	case "stop":
 		f.state[unit] = UnitState{Active: "inactive"}
@@ -91,6 +97,9 @@ func (f *fakeSystem) RunBuild(b Bot, s *Store) error {
 	f.record("build " + b.ID)
 	if f.buildCh != nil {
 		<-f.buildCh
+	}
+	if f.buildFail != nil {
+		return f.buildFail(b)
 	}
 	return nil
 }

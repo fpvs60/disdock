@@ -25,12 +25,16 @@ type Server struct {
 	auth  *Auth
 	now   func() time.Time
 
-	mu       sync.Mutex
-	building map[string]bool
-	cpu      map[string]cpuSample
-	botLocks map[string]*sync.Mutex
+	mu        sync.Mutex
+	building  map[string]bool
+	cpu       map[string]cpuSample
+	botLocks  map[string]*sync.Mutex
+	deploying map[string]bool
+	checks    map[string]checkState
 
 	templateStatus func(Template) TemplateStatus // replaced in tests (no runtimes on the test machine)
+	gitBase        string                        // https://github.com/ (a local folder in tests)
+	healthWait     time.Duration                 // how long a redeployed bot must stay up
 }
 
 type cpuSample struct {
@@ -40,7 +44,9 @@ type cpuSample struct {
 
 func NewServer(cfg *Config, store *Store, sys Manager) *Server {
 	s := &Server{cfg: cfg, store: store, sys: sys, now: time.Now,
-		building: map[string]bool{}, cpu: map[string]cpuSample{}, botLocks: map[string]*sync.Mutex{}}
+		building: map[string]bool{}, cpu: map[string]cpuSample{}, botLocks: map[string]*sync.Mutex{},
+		deploying: map[string]bool{}, checks: map[string]checkState{},
+		gitBase: "https://github.com/", healthWait: 20 * time.Second}
 	s.auth = NewAuth(func() []Client { return s.cfg.Clients })
 	s.templateStatus = Template.Status
 	return s
@@ -82,6 +88,10 @@ func (s *Server) Handler() http.Handler {
 	api("GET /api/servers/{id}/file/{path...}", s.getFile)
 	api("PUT /api/servers/{id}/file/{path...}", s.putFile)
 	api("DELETE /api/servers/{id}/file/{path...}", s.deleteFile)
+	api("GET /api/servers/{id}/source", s.getSource)
+	api("PUT /api/servers/{id}/source", s.putSource)
+	api("DELETE /api/servers/{id}/source", s.deleteSource)
+	api("POST /api/servers/{id}/deploy", s.deploy)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !loopbackHost(r) {

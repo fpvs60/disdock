@@ -80,6 +80,21 @@ namespace DockApp {
     return created;
    }finally{if(g==generation)ActionBusy=false;Notify();}
   }
+  // disdockd : lien GitHub du bot sélectionné (dépôt, branche, historique ; le jeton n'est jamais renvoyé).
+  string RequireAgentBot(){string id=RequireBot();if(Agent!="disdockd")throw new Exception(L.T("Le déploiement GitHub nécessite l’agent disdockd.","GitHub deployment requires the disdockd agent."));return id;}
+  public async Task<object> SourceGet(){string id=RequireAgentBot();return await api.Get(Api.Root(id)+"/source");}
+  public async Task<object> SourceSave(object data){
+   string id=RequireAgentBot();
+   var body=Encoding.UTF8.GetBytes(Json.Encode(new Dictionary<string,object>{{"repo",Json.Str(data,"repo")},{"branch",Json.Str(data,"branch")},{"auto",Json.Bool(data,"auto")},{"token",Json.Str(data,"token")},{"clearToken",Json.Bool(data,"clearToken")}}));
+   var result=Json.Decode(Encoding.UTF8.GetString(await api.Request("PUT",Api.Root(id)+"/source",body)));
+   Record("déploiement","success",id,L.T("Dépôt GitHub lié","GitHub repository linked"),Json.Str(result,"repo")+" · "+Json.Str(result,"branch"));return result;
+  }
+  public async Task SourceUnlink(){string id=RequireAgentBot();await api.Request("DELETE",Api.Root(id)+"/source");Record("déploiement","success",id,L.T("Dépôt GitHub délié","GitHub repository unlinked"));}
+  public async Task SourceDeploy(object data){
+   string id=RequireAgentBot();string sha=Json.Str(data,"sha");
+   await api.Request("POST",Api.Root(id)+"/deploy",Encoding.UTF8.GetBytes(Json.Encode(new Dictionary<string,object>{{"sha",sha}})));
+   Record("déploiement","success",id,sha==""?L.T("Déploiement lancé","Deployment started"):L.T("Retour à la version ","Rollback to version ")+sha.Substring(0,Math.Min(7,sha.Length)));
+  }
   // disdockd : modèles de bots du serveur, avec les langages qui y manquent.
   public async Task<object> Templates(){
    Require();if(Agent!="disdockd")throw new Exception(L.T("Les modèles nécessitent l’agent disdockd.","Templates require the disdockd agent."));

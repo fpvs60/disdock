@@ -179,6 +179,14 @@ func (f *BotFiles) Delete(rel string) error {
 	return f.root.RemoveAll(osPath(rel))
 }
 
+// Executable keeps the execute bit of deployed scripts and binaries (owner and group only).
+func (f *BotFiles) Executable(rel string) error {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	return f.root.Chmod(osPath(rel), 0o750)
+}
+
 func (f *BotFiles) chown(p string) {
 	if runtime.GOOS == "linux" && f.uid >= 0 && f.gid >= 0 {
 		f.root.Lchown(p, f.uid, f.gid)

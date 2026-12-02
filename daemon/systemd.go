@@ -18,9 +18,10 @@ import (
 
 // UnitState is the part of `systemctl show` that Disdock needs.
 type UnitState struct {
-	Active  string // active, activating, inactive, failed…
-	Memory  uint64 // bytes, 0 when unknown
-	CPUNSec uint64 // cumulated CPU time, 0 when unknown
+	Active    string // active, activating, inactive, failed…
+	Memory    uint64 // bytes, 0 when unknown
+	CPUNSec   uint64 // cumulated CPU time, 0 when unknown
+	NRestarts uint64 // automatic restarts since the last start (crash loop detection)
 }
 
 type LogLine struct {
@@ -185,7 +186,7 @@ func (System) Systemctl(action, unit string) error {
 }
 
 func (System) Show(unit string) (UnitState, error) {
-	out, err := run(10*time.Second, "systemctl", "show", unit, "-p", "ActiveState", "-p", "MemoryCurrent", "-p", "CPUUsageNSec")
+	out, err := run(10*time.Second, "systemctl", "show", unit, "-p", "ActiveState", "-p", "MemoryCurrent", "-p", "CPUUsageNSec", "-p", "NRestarts")
 	if err != nil {
 		return UnitState{}, err
 	}
@@ -208,6 +209,8 @@ func parseShow(out string) UnitState {
 			st.Active = v
 		case "MemoryCurrent":
 			st.Memory = n
+		case "NRestarts":
+			st.NRestarts = n
 		case "CPUUsageNSec":
 			st.CPUNSec = n
 		}

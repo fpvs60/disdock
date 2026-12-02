@@ -29,4 +29,4 @@ if(-not $dockProcess.WaitForExit(120000)){$dockProcess.Kill();throw 'UI test tim
 if($dockProcess.ExitCode -ne 0){throw ('UI test process failed: '+(Get-Content -Raw $dockResults))}
 $dockData=Get-Content -Raw -LiteralPath $dockResults | ConvertFrom-Json
 foreach($dockSize in $dockData){if(-not $dockSize.result.ok){throw ('UI checks failed at '+$dockSize.width+' : '+($dockSize.result.errors -join ' | '))}}
-Write-Output 'PASS: WPF UI (7 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in checks\.'
+Write-Output 'PASS: WPF UI (8 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in checks\.'

@@ -37,10 +37,10 @@ namespace DockApp {
   readonly Border workspace;readonly DockPanel wsLayout=new DockPanel();readonly TextBlock wsName=Ui.H2(""),wsState=Ui.Small("");
   readonly Button start,restart,stop,install;readonly Dictionary<string,Button> tabs=new Dictionary<string,Button>();readonly Border tabBody=new Border{Padding=new Thickness(20,14,20,16)};
   string tab="console",selected="";bool fileMode;
-  internal readonly ConsolePanel Console;internal readonly ConfigPanel Config;internal readonly ExplorerPanel Explorer;
+  internal readonly ConsolePanel Console;internal readonly ConfigPanel Config;internal readonly ExplorerPanel Explorer;internal readonly DeployPanel Deploy;
 
   public BotsView(){
-   Console=new ConsolePanel(this);Config=new ConfigPanel(this);Explorer=new ExplorerPanel(this);
+   Console=new ConsolePanel(this);Config=new ConfigPanel(this);Explorer=new ExplorerPanel(this);Deploy=new DeployPanel(this);
    panelBtn=Ui.Btn("PufferPanel ↗",()=>Main.Call("panel"),"DkQuiet");
    addBtn=Ui.Btn(L.T("＋ Ajouter un bot","＋ Add a bot"),AddBot,"DkPrimary");
    addBtn.Margin=new Thickness(8,0,0,0);toolsPanel.Children.Add(panelBtn);toolsPanel.Children.Add(addBtn);
@@ -59,7 +59,7 @@ namespace DockApp {
    // Fenêtre étroite : les actions passent sous le nom au lieu de le recouvrir
    wsHead.SizeChanged+=(o,e)=>{var dock=e.NewSize.Width<620?Dock.Bottom:Dock.Right;if(DockPanel.GetDock(actions)!=dock){DockPanel.SetDock(actions,dock);actions.Margin=new Thickness(0,dock==Dock.Bottom?8:0,0,0);}};
    var tabRow=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(20,0,20,0)};
-   foreach(var t in new[]{new[]{"console","Console"},new[]{"files","Fichiers"},new[]{"config","Configuration"}}){var key=t[0];var b=new Button{Content=t[1],Style=Ui.S("DkTab")};b.Click+=(o,e)=>SetTab(key);tabs[key]=b;tabRow.Children.Add(b);}
+   foreach(var t in new[]{new[]{"console","Console"},new[]{"files","Fichiers"},new[]{"config","Configuration"},new[]{"deploy",L.T("Déploiement GitHub","GitHub deploy")}}){var key=t[0];var b=new Button{Content=t[1],Style=Ui.S("DkTab")};b.Click+=(o,e)=>SetTab(key);tabs[key]=b;tabRow.Children.Add(b);}
    var tabLine=new Border{BorderBrush=Ui.B("Line"),BorderThickness=new Thickness(0,0,0,1),Child=tabRow};
    DockPanel.SetDock(wsHead,Dock.Top);DockPanel.SetDock(tabLine,Dock.Top);wsLayout.Children.Add(wsHead);wsLayout.Children.Add(tabLine);wsLayout.Children.Add(tabBody);
    workspace=Ui.Card(wsLayout,0);workspace.Visibility=Visibility.Collapsed;
@@ -77,7 +77,8 @@ namespace DockApp {
   }
   public void SetTab(string key){
    tab=key;foreach(var kv in tabs)kv.Value.Tag=kv.Key==key?"current":null;
-   tabBody.Child=key=="console"?(UIElement)Console.Root:key=="files"?Explorer.Root:(UIElement)Config.Root;
+   tabBody.Child=key=="console"?(UIElement)Console.Root:key=="files"?Explorer.Root:key=="deploy"?Deploy.Root:(UIElement)Config.Root;
+   Deploy.Shown(key=="deploy"&&Main!=null&&!Main.Testing);
    tabBody.Padding=key=="files"?new Thickness(0):new Thickness(20,14,20,16);
    if(key=="config"&&Main!=null&&!Main.Testing)Config.Open();
    if(key=="files"&&Main!=null&&!Main.Testing&&!Explorer.Loaded&&Json.Bool(Main.S,"apiReady"))Ui.Run(()=>Explorer.Load(""));
@@ -124,7 +125,8 @@ namespace DockApp {
     wsName.Text=Json.Str(sel,"name");wsState.Text="· "+Json.Str(sel,"state");var run=St.Running(sel);
     start.IsEnabled=!busy&&api&&run!=true;stop.IsEnabled=restart.IsEnabled=!busy&&api&&run==true;install.IsEnabled=!busy&&api&&!Json.Bool(sel,"installing");
    }
-   Console.Update(s);Config.Update(s);Explorer.Update(s);ApplyMode();
+   tabs["deploy"].Visibility=disdockd?Visibility.Visible:Visibility.Collapsed;if(!disdockd&&tab=="deploy")SetTab("console");
+   Console.Update(s);Config.Update(s);Explorer.Update(s);Deploy.Update(s);ApplyMode();
   }
 
   // Éditeur de fichier partagé (explorateur, import).
@@ -219,6 +221,7 @@ namespace DockApp {
   readonly PasswordBox hidden=new PasswordBox{IsEnabled=false};readonly TextBox shown=Ui.Input();readonly Grid tokenBox=new Grid();
   readonly Button toggle,check,save,backupLoad,backupRestore;readonly TextBlock tokenStatus=Ui.Small(""),idName=Ui.T("",13,"Text",true),idId=Ui.Small(""),backupStatus=Ui.Small("Sauvegardes chiffrées sur ce compte Windows.");
   readonly Image avatar=new Image{Width=40,Height=40,Margin=new Thickness(0,0,10,0)};readonly Border identity;readonly ComboBox backups=new ComboBox{FontSize=12.5,MinWidth=320};
+  Button panelLink;
   string bot="",backupBot="";object info,verified;string verifiedValue="";bool busy,attempted,revealed;int sequence;List<object> backupList=new List<object>();
   public ConfigPanel(BotsView o){
    owner=o;hidden.Style=Ui.S("DkPassword");shown.Visibility=Visibility.Collapsed;tokenBox.Children.Add(hidden);tokenBox.Children.Add(shown);tokenBox.MinWidth=280;
@@ -232,7 +235,7 @@ namespace DockApp {
    backups.SelectionChanged+=(s,e)=>backupRestore.IsEnabled=backups.SelectedIndex>0;
    var bRow=new WrapPanel();foreach(var x in new FrameworkElement[]{backupLoad,Ui.Field("Sauvegarde du bot sélectionné",backups),backupRestore}){x.Margin=new Thickness(0,0,10,6);x.VerticalAlignment=VerticalAlignment.Bottom;bRow.Children.Add(x);}
    var backupCard=Card("Sauvegardes avant modification","Avant un enregistrement, remplacement par import, changement de token ou de variables, le contenu précédent est chiffré et vérifié sur ce compte Windows. Ce coffre ne remplace pas une sauvegarde des bases de données en cours d’utilisation.",Ui.Stack(4,bRow,backupStatus));
-   var vars=Ui.Stack(8,Ui.H2("Variables de lancement"),Ui.T("Fichier de lancement, dépendances et variables définis par le modèle de votre bot.",12.5,"Secondary"),Ui.Row(Ui.Btn("Modifier les variables",EditVariables,"DkPrimary"),Ui.Btn("Options avancées dans PufferPanel ↗",()=>owner.Main.Call("panel"))));
+   var vars=Ui.Stack(8,Ui.H2("Variables de lancement"),Ui.T("Fichier de lancement, dépendances et variables définis par le modèle de votre bot.",12.5,"Secondary"),Ui.Row(Ui.Btn(L.T("Modifier les variables","Edit variables"),EditVariables,"DkPrimary"),panelLink=Ui.Btn(L.T("Options avancées dans PufferPanel ↗","Advanced options in PufferPanel ↗"),()=>owner.Main.Call("panel"))));
    Root=Ui.Stack(14,tokenCard,backupCard,vars);
    Reset();ResetBackups();
   }
@@ -295,7 +298,7 @@ namespace DockApp {
    var values=Dialogs.Variables(owner.Main,fields);if(values==null)return;
    await owner.Main.Call("saveVariables",values);owner.Main.ShowNotice("Variables enregistrées.");
   }
-  public void Update(object s){
+  public void Update(object s){if(panelLink!=null)panelLink.Visibility=Json.Str(s,"agent")=="pufferpanel"?Visibility.Visible:Visibility.Collapsed;
    string sel=Json.Bool(s,"connected")?Json.Str(s,"selected"):"";
    if(sel!=bot){bot=sel;sequence++;Reset();ResetBackups();}
   }
@@ -379,6 +382,124 @@ namespace DockApp {
    var c=Json.Get(Main.S,"settings");string lang=Json.Str(c,"language");loadingLanguage=true;language.SelectedIndex=lang=="fr"?1:lang=="en"?2:0;loadingLanguage=false;if(dirty)return;
    host.Text=Json.Str(c,"host");user.Text=Json.Str(c,"user");sshPort.Text=Json.Str(c,"sshPort");remotePort.Text=Json.Str(c,"remotePort");keyPath.Text=Json.Str(c,"keyPath");clientId.Text=Json.Str(c,"clientId");autoConnect.IsChecked=Json.Bool(c,"autoConnect");
    bool has=Json.Bool(c,"hasSecret");secretHint.Text=has?"Secret enregistré : laisser vide pour le conserver.":L.T("Collez le secret affiché par l’installation de disdockd.","Paste the secret printed when disdockd was installed.");status.Text=has?"Profil actuel chargé":"Accès API à configurer";dirty=false;
+  }
+ }
+}
+namespace DockApp {
+ // ================= Déploiement depuis GitHub (agent disdockd) =================
+ // Le serveur surveille la branche toutes les 20 s, déploie chaque nouveau commit, installe les
+ // dépendances, redémarre le bot s'il tournait et revient à la version précédente en cas d'échec.
+ sealed class DeployPanel {
+  readonly BotsView owner;public readonly FrameworkElement Root;
+  readonly TextBox repo=Ui.Input(),branch=Ui.Input("main");readonly PasswordBox token=new PasswordBox();
+  readonly CheckBox auto=new CheckBox{Content=L.T("Déployer automatiquement chaque nouveau commit","Deploy every new commit automatically"),IsChecked=true},
+   clearToken=new CheckBox{Content=L.T("Effacer le jeton enregistré","Clear the saved token")};
+  readonly Button save,unlink,deployNow;readonly Badge badge=new Badge("—","off");
+  readonly TextBlock tokenHint=Ui.Small(""),current=Ui.T("",13.5,"Text",true),currentSub=Ui.Small(""),check=Ui.Small(""),gitMissing=Ui.T("",12.5,"Danger");
+  readonly StackPanel history=new StackPanel();readonly FrameworkElement liveCard,historyCard;
+  readonly System.Windows.Threading.DispatcherTimer timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(4)};
+  string bot="";object state;bool dirty,loading;int sequence;
+  internal object State{get{return state;}}
+
+  public DeployPanel(BotsView o){
+   owner=o;token.Style=Ui.S("DkPassword");repo.FontFamily=Ui.Mono;branch.FontFamily=Ui.Mono;
+   repo.TextChanged+=(s,e)=>dirty=true;branch.TextChanged+=(s,e)=>dirty=true;token.PasswordChanged+=(s,e)=>dirty=true;auto.Click+=(s,e)=>dirty=true;clearToken.Click+=(s,e)=>dirty=true;
+   save=Ui.Btn(L.T("Enregistrer le lien","Save link"),Save,"DkPrimary");
+   unlink=Ui.Btn(L.T("Délier","Unlink"),Unlink,"DkDanger");
+   deployNow=Ui.Btn(L.T("Déployer maintenant","Deploy now"),()=>Deploy(""),"DkPrimary");
+   var newToken=Ui.Btn(L.T("Créer un jeton ↗","Create a token ↗"),()=>{System.Diagnostics.Process.Start("https://github.com/settings/personal-access-tokens/new");return Task.FromResult(0);},"DkText");
+   var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(2,GridUnitType.Star)});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(14)});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+   var f1=Ui.Field(L.T("Dépôt GitHub (propriétaire/nom ou URL)","GitHub repository (owner/name or URL)"),repo);var f2=Ui.Field(L.T("Branche","Branch"),branch);Grid.SetColumn(f2,2);grid.Children.Add(f1);grid.Children.Add(f2);
+   var tokenRow=new DockPanel();DockPanel.SetDock(newToken,Dock.Right);newToken.Margin=new Thickness(8,0,0,0);tokenRow.Children.Add(newToken);tokenRow.Children.Add(token);
+   var link=Card(L.T("Dépôt GitHub","GitHub repository"),badge,L.T("Le serveur vérifie la branche toutes les 20 secondes. À chaque nouveau commit (par exemple poussé par un agent de code), il récupère le code, lance la commande d’installation, redémarre le bot s’il tournait, puis revient à la version précédente si l’installation échoue ou si le bot plante. Un fichier disdock.json à la racine peut définir \"start\" et \"install\".","The server checks the branch every 20 seconds. On each new commit (for example pushed by a coding agent) it fetches the code, runs the install command, restarts the bot if it was running, and goes back to the previous version if the install fails or the bot crashes. A disdock.json file at the root can set \"start\" and \"install\"."),
+    Ui.Stack(10,grid,Ui.Field(L.T("Jeton GitHub (dépôt privé seulement : jeton « fine-grained », accès Contents en lecture à ce dépôt)","GitHub token (private repository only: fine-grained token with read access to Contents of this repository)"),tokenRow),tokenHint,Ui.Row(auto,clearToken),gitMissing,Ui.Row(save,unlink)));
+   liveCard=Card(L.T("Version en ligne","Live version"),null,L.T("Commit actuellement déployé dans le dossier du bot.","Commit currently deployed in the bot folder."),Ui.Stack(6,current,currentSub,check,Ui.Row(deployNow)));
+   historyCard=Card(L.T("Historique des déploiements","Deployment history"),null,L.T("Les 30 derniers déploiements. Une version réussie peut être remise en ligne.","The last 30 deployments. A successful version can be put back online."),history);
+   Root=Ui.Stack(14,link,liveCard,historyCard);
+   timer.Tick+=(s,e)=>{if(bot!=""&&!loading)Ui.Run(Load);};
+   Render();
+  }
+  static FrameworkElement Card(string title,UIElement right,string help,UIElement body){
+   var head=new DockPanel();if(right!=null){DockPanel.SetDock(right,Dock.Right);head.Children.Add(right);}head.Children.Add(Ui.H2(title));
+   var t=Ui.T(help,12.5,"Secondary");t.Margin=new Thickness(0,4,0,10);
+   return new Border{BorderBrush=Ui.B("Line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),Padding=new Thickness(16,14,16,14),Child=Ui.Stack(0,head,t,body)};
+  }
+
+  // owner/name à partir d'une URL GitHub (https, ssh) ou d'une saisie directe.
+  internal static string NormalizeRepo(string value){
+   string v=(value??"").Trim();
+   var m=System.Text.RegularExpressions.Regex.Match(v,@"^(?:https?://(?:www\.)?github\.com/|git@github\.com:|github\.com/)?([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[/#?].*)?$");
+   return m.Success?m.Groups[1].Value+"/"+m.Groups[2].Value:v;
+  }
+
+  public void Shown(bool visible){if(visible){timer.Start();if(bot!="")Ui.Run(Load);}else timer.Stop();}
+  public void Update(object s){
+   string sel=Json.Str(s,"selected");
+   if(sel!=bot){bot=sel;state=null;dirty=false;token.Clear();clearToken.IsChecked=false;Render();if(bot!=""&&timer.IsEnabled)Ui.Run(Load);}
+   bool busy=Json.Bool(s,"busy")||Json.Bool(s,"fileBusy");save.IsEnabled=!busy&&bot!="";
+  }
+  async Task Load(){
+   if(bot==""||owner.Main==null||owner.Main.Testing&&state!=null)return;
+   string expected=bot;int id=++sequence;loading=true;
+   try{var data=await owner.Main.Call("sourceGet");if(id!=sequence||expected!=bot)return;state=data;Render();}
+   finally{loading=false;}
+  }
+  internal void Fixture(object data){state=data;dirty=false;Render();}
+
+  void Render(){
+   bool linked=state!=null&&Json.Bool(state,"linked");
+   if(!dirty){repo.Text=linked?Json.Str(state,"repo"):"";branch.Text=linked?Json.Str(state,"branch"):"main";auto.IsChecked=!linked||Json.Bool(state,"auto");dirty=false;}
+   tokenHint.Text=linked&&Json.Bool(state,"hasToken")?L.T("Jeton enregistré sur le serveur (jamais réaffiché) : laissez vide pour le conserver.","Token saved on the server (never shown again): leave empty to keep it."):L.T("Inutile pour un dépôt public. Le jeton est envoyé une fois au serveur, lisible par root seulement.","Not needed for a public repository. The token is sent once to the server and is readable by root only.");
+   clearToken.Visibility=linked&&Json.Bool(state,"hasToken")?Visibility.Visible:Visibility.Collapsed;
+   gitMissing.Text=state!=null&&!Json.Bool(state,"git")?L.T("Git n’est pas installé sur le serveur : sudo apt install git","Git is not installed on the server: sudo apt install git"):"";gitMissing.Visibility=gitMissing.Text==""?Visibility.Collapsed:Visibility.Visible;
+   unlink.Visibility=linked?Visibility.Visible:Visibility.Collapsed;
+   liveCard.Visibility=historyCard.Visibility=linked?Visibility.Visible:Visibility.Collapsed;
+   bool deploying=linked&&Json.Bool(state,"deploying");deployNow.IsEnabled=linked&&!deploying&&Json.Bool(state,"git");
+   if(!linked){badge.Set(state==null?"—":L.T("Non lié","Not linked"),"off");history.Children.Clear();return;}
+   string deployed=Json.Str(state,"deployed"),failed=Json.Str(state,"failed"),err=Json.Str(state,"checkError");
+   badge.Set(deploying?L.T("Déploiement…","Deploying…"):err!=""?L.T("Erreur","Error"):failed!=""?L.T("Dernier commit refusé","Last commit rejected"):Json.Bool(state,"auto")?L.T("Suivi automatique","Auto-deploy"):L.T("Manuel","Manual"),deploying?"warn":err!=""||failed!=""?"bad":"");
+   var items=Json.Array(Json.Get(state,"history")).ToList();var live=items.FirstOrDefault(x=>Json.Str(x,"sha")==deployed&&Json.Str(x,"status")=="success");
+   current.Text=deployed==""?L.T("Aucune version déployée pour l’instant.","Nothing deployed yet."):Short(deployed)+" · "+(live!=null?Json.Str(live,"message"):"");
+   currentSub.Text=live!=null?Json.Str(live,"author")+" · "+When(Json.Str(live,"at")):deployed==""&&Json.Bool(state,"auto")?L.T("Le premier déploiement démarre au prochain contrôle (20 s au plus).","The first deployment starts at the next check (20 s at most)."):"";
+   string checkedAt=Json.Str(state,"lastCheck");
+   check.Text=deploying?L.T("Déploiement en cours : suivez-le dans la console.","Deployment running: follow it in the console."):err!=""?L.T("Contrôle de la branche impossible : ","Cannot check the branch: ")+err:checkedAt!=""?L.T("Branche contrôlée ","Branch checked ")+When(checkedAt)+(Json.Str(state,"remote")!=""?" · "+L.T("dernier commit ","latest commit ")+Short(Json.Str(state,"remote")):""):"";
+   check.Foreground=err!=""?Ui.B("Danger"):Ui.B("Secondary");
+   history.Children.Clear();
+   if(items.Count==0){history.Children.Add(Ui.Small(L.T("Aucun déploiement.","No deployment yet.")));return;}
+   foreach(var d in items){
+    string sha=Json.Str(d,"sha"),status=Json.Str(d,"status"),trigger=Json.Str(d,"trigger");
+    var b=new Badge(status=="success"?L.T("Réussi","Success"):status=="running"?L.T("En cours","Running"):L.T("Échec","Failed"),status=="success"?"":status=="running"?"warn":"bad");
+    var title=Ui.T(Short(sha)+" · "+Json.Str(d,"message"),13,"Text",false,false);title.TextTrimming=TextTrimming.CharacterEllipsis;
+    var sub=Ui.Small(Json.Str(d,"author")+" · "+When(Json.Str(d,"at"))+" · "+(trigger=="push"?L.T("nouveau commit","new commit"):trigger=="rollback"?L.T("retour arrière","rollback"):L.T("manuel","manual"))+(sha==deployed&&status=="success"?" · "+L.T("en ligne","live"):""));
+    var text=Ui.Stack(2,title,sub);string error=Json.Str(d,"error");if(error!=""){var e=Ui.T(error,12,"Danger");text.Children.Add(e);}
+    var row=new DockPanel{Margin=new Thickness(0,0,0,10)};b.Margin=new Thickness(0,2,10,0);b.VerticalAlignment=VerticalAlignment.Top;DockPanel.SetDock(b,Dock.Left);row.Children.Add(b);
+    if(status=="success"&&sha!=deployed){string target=sha;var back=Ui.Btn(L.T("Remettre cette version","Restore this version"),()=>Restore(target));back.IsEnabled=!deploying;DockPanel.SetDock(back,Dock.Right);back.VerticalAlignment=VerticalAlignment.Top;row.Children.Add(back);}
+    row.Children.Add(text);history.Children.Add(row);
+   }
+  }
+  static string Short(string sha){return sha.Length>7?sha.Substring(0,7):sha;}
+  static string When(string iso){DateTime d;if(!DateTime.TryParse(iso,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AdjustToUniversal|System.Globalization.DateTimeStyles.AssumeUniversal,out d))return "";var ago=DateTime.UtcNow-d;
+   if(ago.TotalSeconds<60)return L.T("il y a ","")+Math.Max(0,(int)ago.TotalSeconds)+" s"+L.T(""," ago");if(ago.TotalMinutes<60)return L.T("il y a ","")+(int)ago.TotalMinutes+" min"+L.T(""," ago");return d.ToLocalTime().ToString("dd/MM HH:mm");}
+
+  async Task Save(){
+   string r=NormalizeRepo(repo.Text);repo.Text=r;
+   if(!System.Text.RegularExpressions.Regex.IsMatch(r,@"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"))throw new Exception(L.T("Indiquez le dépôt sous la forme propriétaire/nom (ou collez son URL GitHub).","Enter the repository as owner/name (or paste its GitHub URL)."));
+   bool relink=state!=null&&Json.Bool(state,"linked")&&(Json.Str(state,"repo")!=r||Json.Str(state,"branch")!=branch.Text.Trim());
+   if(!(state!=null&&Json.Bool(state,"linked"))||relink){
+    if(!Dialogs.Confirm(owner.Main,L.T("Lier ce bot à ","Link this bot to ")+r+" ?",L.T("Les fichiers du dépôt remplaceront ceux du bot portant le même nom à chaque déploiement. Les autres fichiers (dépendances installées, données, .env) sont conservés. Une sauvegarde de vos fichiers actuels peut être utile avant le premier déploiement.","Repository files will replace bot files with the same name on every deployment. Other files (installed dependencies, data, .env) are kept. Backing up your current files before the first deployment can be useful.")))return;
+   }
+   var data=new Dictionary<string,object>{{"repo",r},{"branch",branch.Text.Trim()==""?"main":branch.Text.Trim()},{"auto",auto.IsChecked==true},{"token",token.Password},{"clearToken",clearToken.IsChecked==true}};
+   state=await owner.Main.Call("sourceSave",data);dirty=false;token.Clear();clearToken.IsChecked=false;Render();
+   owner.Main.ShowNotice(auto.IsChecked==true?L.T("Lien enregistré : le serveur déploiera la branche dans les 20 secondes.","Link saved: the server will deploy the branch within 20 seconds."):L.T("Lien enregistré. Déployez quand vous le souhaitez.","Link saved. Deploy whenever you want."));
+  }
+  async Task Unlink(){
+   if(!Dialogs.ConfirmDanger(owner.Main,L.T("Délier le dépôt ?","Unlink the repository?"),L.T("Le bot ne suivra plus la branche et l’historique des déploiements sera effacé. Ses fichiers actuels restent en place.","The bot will stop following the branch and the deployment history will be erased. Its current files stay in place."),L.T("Délier","Unlink")))return;
+   await owner.Main.Call("sourceUnlink");state=null;dirty=false;await Load();owner.Main.ShowNotice(L.T("Dépôt délié.","Repository unlinked."));
+  }
+  async Task Deploy(string sha){await owner.Main.Call("sourceDeploy",new Dictionary<string,object>{{"sha",sha}});owner.Main.ShowNotice(L.T("Déploiement lancé : suivez-le dans la console.","Deployment started: follow it in the console."));await Load();}
+  async Task Restore(string sha){
+   if(!Dialogs.Confirm(owner.Main,L.T("Remettre la version ","Restore version ")+Short(sha)+" ?",L.T("Son code est réinstallé et le bot redémarre s’il tournait. Le suivi automatique continue : un nouveau commit sur la branche la remplacera.","Its code is reinstalled and the bot restarts if it was running. Auto-deploy continues: a new commit on the branch will replace it.")))return;
+   await Deploy(sha);
   }
  }
 }

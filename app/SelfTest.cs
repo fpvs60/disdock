@@ -37,8 +37,9 @@ namespace DockApp {
    var results=new List<object>();var bots=(BotsView)w.ViewOf("bots");var monitor=(MonitorView)w.ViewOf("monitor");
    monitor.Fixture();
    ((UpdatesView)w.ViewOf("updates")).Update(new Dictionary<string,object>{{"current","0.1.0.0"},{"available",""},{"status",L.T("Disdock est à jour.","Disdock is up to date.")},{"repository","fpvs60/disdock"},{"checkAtStartup",true},{"installOnClose",true}});
+   bots.Deploy.Fixture(Json.Decode("{\"linked\":true,\"git\":true,\"repo\":\"fpvs60/aurora-bot\",\"branch\":\"main\",\"auto\":true,\"hasToken\":false,\"deployed\":\"8f3c2a1b4d5e6f708192a3b4c5d6e7f809a1b2c3\",\"failed\":\"c0ffee00112233445566778899aabbccddeeff00\",\"deploying\":false,\"lastCheck\":\""+DateTime.UtcNow.AddSeconds(-12).ToString("o")+"\",\"remote\":\"c0ffee00112233445566778899aabbccddeeff00\",\"checkError\":\"\",\"history\":[{\"sha\":\"c0ffee00112233445566778899aabbccddeeff00\",\"message\":\"Add /poll command\",\"author\":\"coding-agent\",\"at\":\""+DateTime.UtcNow.AddMinutes(-3).ToString("o")+"\",\"trigger\":\"push\",\"status\":\"failed\",\"error\":\"install command failed (see the console): exit status 1; previous version 8f3c2a1 restored\"},{\"sha\":\"8f3c2a1b4d5e6f708192a3b4c5d6e7f809a1b2c3\",\"message\":\"Welcome message on join\",\"author\":\"fpvs60\",\"at\":\""+DateTime.UtcNow.AddHours(-2).ToString("o")+"\",\"trigger\":\"push\",\"status\":\"success\"},{\"sha\":\"1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d\",\"message\":\"Initial bot\",\"author\":\"fpvs60\",\"at\":\""+DateTime.UtcNow.AddDays(-1).ToString("o")+"\",\"trigger\":\"manual\",\"status\":\"success\"}]}"));
    bots.Explorer.Fixture(new[]{F("app.py",4082),F("requirements.txt",128),F(".env",97),D("data"),D("logs"),F("<script>alert(1)</script>.txt",10)});
-   var screens=new List<string[]>{new[]{"monitor",""},new[]{"bots","console"},new[]{"bots","files"},new[]{"bots","config"},new[]{"activity",""},new[]{"updates",""},new[]{"settings",""}};
+   var screens=new List<string[]>{new[]{"monitor",""},new[]{"bots","console"},new[]{"bots","files"},new[]{"bots","config"},new[]{"bots","deploy"},new[]{"activity",""},new[]{"updates",""},new[]{"settings",""}};
    foreach(var size in new[]{new Size(1360,900),new Size(1024,768),new Size(800,660),new Size(720,600)}){
     w.Width=size.Width;w.Height=size.Height;var errors=new List<string>();
     foreach(var sc in screens){
@@ -50,6 +51,9 @@ namespace DockApp {
      if(used>w.Bar.ActualWidth+0.5)errors.Add(name+" : barre d’état trop chargée");
      if(size.Width==1360)Capture(w,Path.Combine(dir,"disdock-"+name+".png"));
     }
+    if(size.Width==1360){w.Show("bots");bots.SetTab("deploy");await Settle(w);CaptureElement(bots.Deploy.Root,Path.Combine(dir,"disdock-deploy-panel.png"));
+     if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("previous version 8f3c2a1 restored")))errors.Add("historique : retour arrière non affiché");
+     if(!Descendants<Button>(w).Any(b=>Label(b)=="Remettre cette version"))errors.Add("historique : bouton de retour absent");}
     if(size.Width==1360){w.Show("bots");bots.SetTab("files");bots.Explorer.SetTiles(true);await Settle(w);Capture(w,Path.Combine(dir,"disdock-tiles.png"));bots.Explorer.SetTiles(false);
      monitor.ShowProcesses();w.Show("monitor");await Settle(w);Capture(w,Path.Combine(dir,"disdock-processes.png"));}
     // Secrets jamais affichés
@@ -71,6 +75,8 @@ namespace DockApp {
    if(!w.UpdateBannerShown)fx.Add("bandeau de mise à jour absent");
    if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("9.9.9.0")))fx.Add("version absente du bandeau");
    Capture(w,Path.Combine(dir,"disdock-update-banner.png"));
+   foreach(var pair in new[]{new[]{"https://github.com/fpvs60/aurora-bot.git","fpvs60/aurora-bot"},new[]{"git@github.com:fpvs60/aurora-bot.git","fpvs60/aurora-bot"},new[]{"https://github.com/fpvs60/aurora-bot/tree/main","fpvs60/aurora-bot"},new[]{"fpvs60/aurora-bot","fpvs60/aurora-bot"},new[]{"github.com/a-b/c.d","a-b/c.d"}})
+    if(DeployPanel.NormalizeRepo(pair[0])!=pair[1])fx.Add("URL de dépôt mal lue : "+pair[0]+" → "+DeployPanel.NormalizeRepo(pair[0]));
    // Formulaire « Nouveau bot » : modèles du serveur, langage manquant signalé, valeurs envoyées.
    { var catalogue=new object[]{Json.Decode("{\"id\":\"node\",\"name\":\"Node.js\",\"description\":\"discord.js 14 with /ping and /about.\",\"start\":\"node index.js\",\"install\":\"npm ci --omit=dev\",\"available\":true,\"missing\":[]}"),
       Json.Decode("{\"id\":\"rust\",\"name\":\"Rust\",\"description\":\"serenity 0.12.\",\"start\":\"./target/release/bot\",\"install\":\"cargo build --release\",\"available\":false,\"missing\":[\"cargo\"],\"hint\":\"sudo apt install cargo\"}")};
@@ -115,6 +121,12 @@ namespace DockApp {
   static bool InViewport(FrameworkElement e){DependencyObject p=e;while(p!=null){var sv=p as ScrollViewer;if(sv!=null&&sv.HorizontalScrollBarVisibility!=ScrollBarVisibility.Disabled)return false;if(p is GridViewColumnHeader)return false;p=VisualTreeHelper.GetParent(p);}return true;}
   static string Label(Button b){var t=b.Content as string;if(t!=null)return t;var tb=b.Content as TextBlock;return tb!=null?tb.Text:b.Content==null?"?":b.Content.GetType().Name;}
 
+  static void CaptureElement(FrameworkElement el,string path){
+   var bmp=new RenderTargetBitmap((int)Math.Ceiling(el.ActualWidth),(int)Math.Ceiling(el.ActualHeight),96,96,PixelFormats.Pbgra32);
+   var bg=new DrawingVisual();using(var dc=bg.RenderOpen())dc.DrawRectangle(Ui.B("Panel"),null,new Rect(0,0,el.ActualWidth,el.ActualHeight));
+   bmp.Render(bg);var vb=new VisualBrush(el);var dv=new DrawingVisual();using(var dc=dv.RenderOpen())dc.DrawRectangle(vb,null,new Rect(0,0,el.ActualWidth,el.ActualHeight));bmp.Render(dv);
+   var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create(path))enc.Save(f);
+  }
   static void Capture(Window w,string path){
    var root=(FrameworkElement)w.Content;
    var bmp=new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),(int)Math.Ceiling(root.ActualHeight),96,96,PixelFormats.Pbgra32);

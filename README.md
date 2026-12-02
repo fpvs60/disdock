@@ -27,7 +27,7 @@ Disdock is a native Windows app (WPF, no Electron) that connects to your own Lin
 | 1 | Foundations: bots-only app, public repo, update notifications, EN/FR ✅ |
 | 2 | `disdockd`: Go agent on the server (systemd), one isolated service per bot, logs, metrics ✅ |
 | 3 | Bot templates: Node.js, TypeScript, Python, Go, Rust ✅ |
-| 4 | GitHub integration: link a repo/branch, automatic deploy on push (agent polls GitHub), rollback |
+| 4 | GitHub integration: link a repo/branch, automatic deploy on push (agent polls GitHub), rollback ✅ |
 | 5 | First-run guide: create/connect the EC2 instance, SSH key, install `disdockd`, first bot |
 | 6 | Polish, docs, 1.0 |
 
@@ -69,6 +69,17 @@ The first install prints `DISDOCK_CLIENT_ID` and `DISDOCK_CLIENT_SECRET`: paste 
 | Rust | serenity 0.12 | `cargo build --release --locked` | Rust 1.75+ (first build takes minutes) |
 
 The form tells you when a runtime is missing on the server and how to install it. CI installs and starts every template with the oldest supported toolchain. To try one locally: `disdockd template export node ./my-bot`.
+
+## Deploy from GitHub
+
+In a bot's **GitHub deploy** tab, link a repository and a branch. The agent checks the branch every 20 seconds (`git ls-remote`, no API rate limit) and, on each new commit — yours or one pushed by a coding agent:
+
+1. fetches it into a root-only Git repository on the server and writes the files into the bot folder (files deleted in the commit are removed; installed dependencies, data and `.env` stay);
+2. applies `disdock.json` at the repository root if present, e.g. `{"start": "node dist/index.js", "install": "npm ci && npm run build"}`;
+3. runs the install command as the bot user, then restarts the bot if it was running;
+4. **rolls back** to the previous version if the install fails or the bot crashes within 20 seconds, and does not retry that commit until a newer one arrives.
+
+The tab shows the live commit, the last check and the history of the last 30 deployments; any successful version can be put back with one click. Public repositories need no token. For a private one, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) limited to that repository with **Contents: read-only**: Disdock sends it once to the server, where only root can read it, and never shows it again. The server needs `git` (`sudo apt install git`).
 
 ## Build from source
 
@@ -145,6 +156,10 @@ La première installation affiche `DISDOCK_CLIENT_ID` et `DISDOCK_CLIENT_SECRET`
 ### Modèles de bots
 
 **Ajouter un bot** propose des modèles prêts à démarrer : Node.js et TypeScript (discord.js 14), Python (discord.py 2), Go (discordgo) et Rust (serenity). Chacun a les commandes `/ping` et `/about`, lit `DISCORD_TOKEN` (et `GUILD_ID`, facultatif : serveur de test où les commandes apparaissent tout de suite). Le formulaire signale si le langage manque sur le serveur et comment l'installer.
+
+### Déploiement depuis GitHub
+
+Dans l'onglet **Déploiement GitHub** d'un bot, liez un dépôt et une branche. L'agent contrôle la branche toutes les 20 secondes ; à chaque nouveau commit (le vôtre ou celui d'un agent de code), il récupère le code, applique `disdock.json` s'il existe, lance l'installation sous l'utilisateur du bot et redémarre le bot s'il tournait. Si l'installation échoue ou si le bot plante dans les 20 secondes, il **revient automatiquement à la version précédente**. L'historique permet de remettre n'importe quelle version réussie. Dépôt privé : jeton GitHub « fine-grained » limité à ce dépôt, **Contents en lecture seule**, envoyé une fois au serveur (lisible par root seulement).
 
 ### Compiler
 

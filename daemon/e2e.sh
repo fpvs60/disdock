@@ -120,6 +120,25 @@ else
 fi
 call -X DELETE "$API/api/servers/$TPL" >/dev/null
 
+step "GitHub deployment from a real public repository"
+GH="$(call -H 'Content-Type: application/json' -d '{"name":"GitHub bot","start":"sleep 3600"}' "$API/api/servers" | sed -n 's/.*"id":"\([a-z0-9]*\)".*/\1/p')"
+[ -n "$GH" ] || fail "no bot id"
+call -X PUT -H 'Content-Type: application/json' -d '{"repo":"fpvs60/disdock","branch":"main","auto":false}' "$API/api/servers/$GH/source" | grep -q '"linked":true' || fail "link refused"
+call -X POST "$API/api/servers/$GH/deploy" >/dev/null
+for i in $(seq 1 90); do
+  call "$API/api/servers/$GH/source" > "$OUT"
+  grep -q '"deploying":false' "$OUT" && grep -q '"status":"success"' "$OUT" && break
+  grep -q '"status":"failed"' "$OUT" && { cat "$OUT"; fail "deployment failed"; }
+  sleep 1
+done
+EXPECTED="$(git ls-remote https://github.com/fpvs60/disdock refs/heads/main | cut -f1)"
+grep -q "\"deployed\":\"$EXPECTED\"" "$OUT" || { cat "$OUT"; fail "deployed commit is not the branch head"; }
+[ -f "/var/lib/disdock/bots/$GH/app/daemon/go.mod" ] || fail "repository files not written"
+[ "$(stat -c %U /var/lib/disdock/bots/$GH/app/daemon/go.mod)" = "dd-$GH" ] || fail "deployed files not owned by the bot user"
+[ ! -e "/var/lib/disdock/bots/$GH/app/.git" ] || fail ".git written into the bot folder"
+[ "$(stat -c %a /var/lib/disdock/bots/$GH/github-token 2>/dev/null || echo none)" = none ] || fail "token file created for a public repository"
+call -X DELETE "$API/api/servers/$GH" >/dev/null
+
 step "metrics"
 disdockd metrics -once | grep -q '"schema":1' || fail "metrics"
 

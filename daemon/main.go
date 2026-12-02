@@ -78,9 +78,10 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	agent := NewServer(cfg, store, System{UnitDir: cfg.UnitDir})
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           NewServer(cfg, store, System{UnitDir: cfg.UnitDir}).Handler(),
+		Handler:           agent.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       10 * time.Minute, // file uploads through a slow tunnel
 		IdleTimeout:       2 * time.Minute,
@@ -94,6 +95,7 @@ func cmdServe(args []string) error {
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
+	go agent.Poll(ctx, 20*time.Second) // GitHub branches followed by bots
 	log.Printf("disdockd %s listening on %s (data in %s)", Version, cfg.Listen, cfg.DataDir)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
