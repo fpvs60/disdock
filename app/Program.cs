@@ -8,8 +8,8 @@ using System.Windows;
 [assembly:AssemblyProduct("Disdock")]
 [assembly:AssemblyCopyright("MIT License")]
 // L'outil de mise à jour n'installe qu'une version strictement supérieure à celle-ci.
-[assembly:AssemblyVersion("0.3.0.0")]
-[assembly:AssemblyFileVersion("0.3.0.0")]
+[assembly:AssemblyVersion("0.4.0.0")]
+[assembly:AssemblyFileVersion("0.4.0.0")]
 namespace DockApp {
  static class Program {
   public static string UpdateAckPath="";
