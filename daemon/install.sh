@@ -5,6 +5,7 @@
 #   sudo sh install.sh                 # latest release
 #   sudo sh install.sh --version v0.2.0
 #   sudo sh install.sh --binary ./disdockd   # local build, no download
+#   sudo sh install.sh --runtimes git,node,python,go,rust   # also install bot languages (apt or dnf)
 #
 # On first install it prints DISDOCK_CLIENT_ID / DISDOCK_CLIENT_SECRET: paste them in Disdock → Settings.
 set -eu
@@ -13,13 +14,15 @@ REPO="fpvs60/disdock"
 VERSION="latest"
 BINARY=""
 LISTEN="127.0.0.1:7745"
+RUNTIMES=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
     --binary) BINARY="$2"; shift 2 ;;
     --listen) LISTEN="$2"; shift 2 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --runtimes) RUNTIMES="$2"; shift 2 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -29,6 +32,33 @@ fail() { echo "disdockd install: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || fail "run it with sudo"
 command -v systemctl >/dev/null 2>&1 || fail "systemd is required"
 command -v useradd >/dev/null 2>&1 || fail "useradd is required"
+
+# Languages for the bot templates, from the distribution packages.
+if [ -n "$RUNTIMES" ]; then
+  if command -v apt-get >/dev/null 2>&1; then PM=apt; elif command -v dnf >/dev/null 2>&1; then PM=dnf; else fail "no apt-get or dnf: install the languages yourself"; fi
+  PKGS=""
+  for r in $(echo "$RUNTIMES" | tr ',' ' '); do
+    case "$PM:$r" in
+      *:git) PKGS="$PKGS git" ;;
+      apt:node) PKGS="$PKGS nodejs npm" ;;
+      dnf:node) PKGS="$PKGS nodejs npm" ;;
+      apt:python) PKGS="$PKGS python3 python3-venv" ;;
+      dnf:python) PKGS="$PKGS python3 python3-pip" ;;
+      apt:go) PKGS="$PKGS golang-go" ;;
+      dnf:go) PKGS="$PKGS golang" ;;
+      *:rust) PKGS="$PKGS cargo" ;;
+      *) fail "unknown runtime $r (expected git, node, python, go, rust)" ;;
+    esac
+  done
+  echo "Installing:$PKGS"
+  if [ "$PM" = apt ]; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $PKGS >/dev/null
+  else
+    dnf install -y -q $PKGS
+  fi
+  echo "Languages installed."
+fi
 
 case "$(uname -m)" in
   x86_64|amd64) ARCH=amd64 ;;

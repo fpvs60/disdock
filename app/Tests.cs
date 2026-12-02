@@ -37,7 +37,33 @@ namespace DockApp {
  }
  static class Tests {
   static int Main(string[] args){try{Run().GetAwaiter().GetResult();Console.WriteLine("PASS: "+Check.Count+" assertions; no live AWS connection.");return 0;}catch(Exception ex){Console.Error.WriteLine(ex.ToString());return 1;}}
+  // Guide d'installation : empreintes et known_hosts comparés à des vecteurs produits par OpenSSH (ssh-keygen).
+  static void SetupTests(){
+   const string key="AAAAC3NzaC1lZDI1NTE5AAAAIM5rp9eTeNiR/GLN8/xx9LJr6g4NPaIXh8skIQhXuFiM";
+   Check.True(SshTools.Fingerprint(key)=="SHA256:XCO1krRJ49fobx+FT7hma4UTpoLlKxyQGYqbVFUYqWg","SHA256 fingerprint matches ssh-keygen -l");
+   var scan=SshTools.ParseScan("# 203.0.113.10:22 SSH-2.0-OpenSSH_9.6\n203.0.113.10 ssh-ed25519 "+key+"\n203.0.113.10 ssh-ed25519 "+key+"\nbogus line\n203.0.113.10 ssh-dss AAAA\n203.0.113.10 ssh-rsa %%%\n");
+   Check.True(scan.Count==1&&scan[0].Type=="ssh-ed25519"&&scan[0].Fingerprint.StartsWith("SHA256:XCO1"),"keyscan output parsed, duplicates and junk ignored");
+   Check.True(SshTools.HostPattern("1.2.3.4",22)=="1.2.3.4"&&SshTools.HostPattern("h",2222)=="[h]:2222","known_hosts host pattern");
+   string hashed="|1|sIG5+5IYNU41CUltPDmBeP50zPM=|GMnTec3ANIYXDTjG+fbe0gnim2Y= ssh-ed25519 "+key;
+   Check.True(SshTools.IsKnown("myhost.example",2222,hashed),"hashed known_hosts entry (ssh-keygen -H) recognised");
+   Check.True(!SshTools.IsKnown("myhost.example",22,hashed)&&!SshTools.IsKnown("other.example",2222,hashed),"hashed entry does not match other hosts");
+   Check.True(SshTools.IsKnown("203.0.113.10",22,"a.example,203.0.113.10 ssh-ed25519 "+key+"\n")&&!SshTools.IsKnown("203.0.113.1",22,"203.0.113.10 ssh-ed25519 "+key),"plain known_hosts entries");
+   Check.True(SshTools.KnownHostsLines(scan,"h",2222)=="[h]:2222 ssh-ed25519 "+key+"\n","known_hosts line written");
+   var args=SshTools.Arguments(new Settings{Host="203.0.113.10",User="ubuntu",SshPort=22,KeyPath=@"C:\k.pem"},"echo ok");
+   Check.True(args.Contains("StrictHostKeyChecking=yes")&&args.Contains("BatchMode=yes")&&args.Contains("IdentitiesOnly=yes")&&args.EndsWith("ubuntu@203.0.113.10 \"echo ok\""),"remote commands keep host key checking");
+   string id,secret;
+   Check.True(SetupScript.ParseCredentials("x\nDISDOCK_CLIENT_ID=dd_0123456789abcdef01234567\r\nDISDOCK_CLIENT_SECRET="+new string('a',64)+"\nKeep this secret\n",out id,out secret)&&id=="dd_0123456789abcdef01234567"&&secret==new string('a',64),"agent credentials parsed");
+   Check.True(!SetupScript.ParseCredentials("DISDOCK_CLIENT_ID=dd_x\nDISDOCK_CLIENT_SECRET=short",out id,out secret),"malformed credentials rejected");
+   Check.True(!SetupScript.Display("DISDOCK_CLIENT_SECRET="+new string('b',64)).Contains("bbbb"),"secret never displayed in the guide log");
+   var probe=SetupScript.ParseProbe("Linux x86_64\nSYSTEMD=yes\nSUDO=no\nAGENT=v0.4.0\nCURL=yes\nEVIL=$(rm)\n");
+   Check.True(probe["OS"]=="Linux x86_64"&&probe["SUDO"]=="no"&&probe["AGENT"]=="v0.4.0"&&!probe.ContainsKey("EVIL"),"server probe parsed");
+   string u;Check.True(SetupScript.NormalizeHost(" ubuntu@203.0.113.10:22 ",out u)=="203.0.113.10"&&u=="ubuntu"&&SetupScript.NormalizeHost("ssh://ec2-user@h.example/",out u)=="h.example"&&u=="ec2-user","pasted SSH addresses normalised");
+   string install=SetupScript.Install(new[]{"node","rust","evil;rm","node"});
+   Check.True(install.Contains("--runtimes node,rust")&&!install.Contains("evil")&&install.Contains("sudo -n sh disdock-install.sh"),"install command only passes known runtimes");
+   Check.True(SetupScript.AddClient("PC';reboot").Contains("-name 'Disdock PCreboot'"),"machine name cannot break the remote command");
+  }
   static async Task Run(){
+   SetupTests();
    var settings=new Settings {ClientId="test-client",ClientSecret="s+e&c=r et"};
    var mock=new FakePuffer();using(var api=new Api("http://127.0.0.1:34567",settings,CancellationToken.None,mock)){
     var bots=await api.Bots();Check.True(bots.Count==2&&bots[1].Name=="Pixel","List follows API pagination");Check.True(mock.AuthCount==1,"Token reused across pages");

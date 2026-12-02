@@ -370,7 +370,10 @@ namespace DockApp {
     await Ui.Run(async()=>{await Main.Call("language",new Dictionary<string,object>{{"language",v}});Main.ShowNotice(L.T("Langue enregistrée : elle s’applique au prochain lancement de Disdock.","Language saved: it applies the next time Disdock starts."));});};
    var prefs=Ui.Panel(L.T("Préférences","Preferences"),null,Ui.Stack(10,Ui.Field(L.T("Langue de l’interface","Interface language"),language)));
    prefs.Margin=new Thickness(0,16,0,0);
-   Root=Ui.Stack(0,access,prefs);
+   var guideBtn=Ui.Btn(L.T("Ouvrir le guide d’installation","Open the setup guide"),()=>{Main.Show("guide");return Task.FromResult(0);},"DkPrimary");
+   var guidePanel=Ui.Panel(L.T("Guide d’installation","Setup guide"),null,Ui.Stack(10,Ui.T(L.T("Connecter un nouveau serveur, réinstaller ou mettre à jour l’agent disdockd, ou relier ce PC à un serveur existant.","Connect a new server, reinstall or update the disdockd agent, or link this PC to an existing server."),12.5,"Secondary"),Ui.Row(guideBtn)));
+   guidePanel.Margin=new Thickness(0,0,0,16);
+   Root=Ui.Stack(0,guidePanel,access,prefs);
   }
   readonly ComboBox language=new ComboBox{MinWidth=260,HorizontalAlignment=HorizontalAlignment.Left};bool loadingLanguage;
   async Task Save(){

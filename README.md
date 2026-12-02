@@ -28,14 +28,23 @@ Disdock is a native Windows app (WPF, no Electron) that connects to your own Lin
 | 2 | `disdockd`: Go agent on the server (systemd), one isolated service per bot, logs, metrics ✅ |
 | 3 | Bot templates: Node.js, TypeScript, Python, Go, Rust ✅ |
 | 4 | GitHub integration: link a repo/branch, automatic deploy on push (agent polls GitHub), rollback ✅ |
-| 5 | First-run guide: create/connect the EC2 instance, SSH key, install `disdockd`, first bot |
+| 5 | First-run guide: create/connect the EC2 instance, SSH key, install `disdockd`, first bot ✅ |
 | 6 | Polish, docs, 1.0 |
 
 ## Install
 
 1. Download `Disdock-Windows-x64.zip` from the [latest release](https://github.com/fpvs60/disdock/releases/latest).
 2. Extract it anywhere (for example `%LOCALAPPDATA%\Programs\Disdock`) and run `Disdock.exe`.
-3. Requires Windows 10/11 with .NET Framework 4.8 (built in).
+3. Requires Windows 10/11 with .NET Framework 4.8 and the OpenSSH client (both built in).
+
+On first launch, the **setup guide** walks you through it:
+
+1. **Server**: use a Linux server you already have, or follow the step-by-step guide to create an AWS EC2 instance (Ubuntu 24.04, `.pem` key, SSH open to your IP only).
+2. **SSH connection**: address, user and `.pem` key. On the first connection Disdock shows the server fingerprint so you can compare it with the EC2 system log before trusting it, and can fix the Windows permissions of the key file if SSH refuses it.
+3. **Agent**: one click installs `disdockd` over SSH, optionally with Git, Node.js, Python, Go and Rust from the server packages, and saves the agent credentials in Disdock (the secret is never displayed).
+4. **First bot**: connect, pick a template, paste the token, start.
+
+You can reopen the guide from **Settings**.
 
 ## Server agent: disdockd
 
@@ -141,6 +150,7 @@ Disdock est une application Windows native (WPF, sans Electron) qui se connecte 
 
 1. Téléchargez `Disdock-Windows-x64.zip` depuis la [dernière publication](https://github.com/fpvs60/disdock/releases/latest).
 2. Décompressez-le (par exemple dans `%LOCALAPPDATA%\Programs\Disdock`) et lancez `Disdock.exe`.
+3. Au premier lancement, le **guide d'installation** vous accompagne : choix ou création du serveur (instance AWS EC2 pas à pas), connexion SSH avec vérification de l'empreinte du serveur, installation de l'agent et des langages en un clic, puis premier bot. Il reste accessible depuis **Réglages**.
 
 ### Agent serveur : disdockd
 

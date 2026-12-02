@@ -75,7 +75,7 @@ namespace DockApp {
    connect=Ui.Btn(L.T("Connecter","Connect"),async()=>{ClearMessages();await Call("toggle");});
    Ui.OnError=ShowError;Ui.OnNotice=ShowNotice;
 
-   Register("monitor",monitorView);Register("bots",new BotsView());Register("activity",new ActivityView());Register("updates",updatesView);Register("settings",new SettingsView());
+   Register("monitor",monitorView);Register("bots",new BotsView());Register("activity",new ActivityView());Register("updates",updatesView);Register("settings",new SettingsView());Register("guide",new GuideView());
 
    var shell=new Grid();shell.ColumnDefinitions.Add(railCol);shell.ColumnDefinitions.Add(new ColumnDefinition());
    SizeChanged+=(o,e)=>Adapt(e.NewSize.Width);
@@ -90,6 +90,8 @@ namespace DockApp {
    Loaded+=async(o,e)=>{
     Show("bots");RenderAll();
     if(Testing)return;
+    // Premier lancement (ou réglages incomplets) : le guide d'installation s'ouvre.
+    var c=Controller.Config;if(!c.GuideDone&&(c.ClientId==""||c.KeyPath==""))Show("guide");
     if(Settings.LoadWarning!="")ShowError(Settings.LoadWarning);
     await Ui.Run(async()=>{monitorView.Update(await Call("monitorInit"));var d=await Call("deployInit");updatesView.Update(d);ShowUpdate(d);});
     await Ui.Run(()=>Bridge.Start());

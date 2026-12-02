@@ -37,15 +37,16 @@ namespace DockApp {
    var results=new List<object>();var bots=(BotsView)w.ViewOf("bots");var monitor=(MonitorView)w.ViewOf("monitor");
    monitor.Fixture();
    ((UpdatesView)w.ViewOf("updates")).Update(new Dictionary<string,object>{{"current","0.1.0.0"},{"available",""},{"status",L.T("Disdock est à jour.","Disdock is up to date.")},{"repository","fpvs60/disdock"},{"checkAtStartup",true},{"installOnClose",true}});
+   var guide=(GuideView)w.ViewOf("guide");guide.Fixture();
    bots.Deploy.Fixture(Json.Decode("{\"linked\":true,\"git\":true,\"repo\":\"fpvs60/aurora-bot\",\"branch\":\"main\",\"auto\":true,\"hasToken\":false,\"deployed\":\"8f3c2a1b4d5e6f708192a3b4c5d6e7f809a1b2c3\",\"failed\":\"c0ffee00112233445566778899aabbccddeeff00\",\"deploying\":false,\"lastCheck\":\""+DateTime.UtcNow.AddSeconds(-12).ToString("o")+"\",\"remote\":\"c0ffee00112233445566778899aabbccddeeff00\",\"checkError\":\"\",\"history\":[{\"sha\":\"c0ffee00112233445566778899aabbccddeeff00\",\"message\":\"Add /poll command\",\"author\":\"coding-agent\",\"at\":\""+DateTime.UtcNow.AddMinutes(-3).ToString("o")+"\",\"trigger\":\"push\",\"status\":\"failed\",\"error\":\"install command failed (see the console): exit status 1; previous version 8f3c2a1 restored\"},{\"sha\":\"8f3c2a1b4d5e6f708192a3b4c5d6e7f809a1b2c3\",\"message\":\"Welcome message on join\",\"author\":\"fpvs60\",\"at\":\""+DateTime.UtcNow.AddHours(-2).ToString("o")+"\",\"trigger\":\"push\",\"status\":\"success\"},{\"sha\":\"1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d\",\"message\":\"Initial bot\",\"author\":\"fpvs60\",\"at\":\""+DateTime.UtcNow.AddDays(-1).ToString("o")+"\",\"trigger\":\"manual\",\"status\":\"success\"}]}"));
    bots.Explorer.Fixture(new[]{F("app.py",4082),F("requirements.txt",128),F(".env",97),D("data"),D("logs"),F("<script>alert(1)</script>.txt",10)});
-   var screens=new List<string[]>{new[]{"monitor",""},new[]{"bots","console"},new[]{"bots","files"},new[]{"bots","config"},new[]{"bots","deploy"},new[]{"activity",""},new[]{"updates",""},new[]{"settings",""}};
+   var screens=new List<string[]>{new[]{"monitor",""},new[]{"bots","console"},new[]{"bots","files"},new[]{"bots","config"},new[]{"bots","deploy"},new[]{"activity",""},new[]{"updates",""},new[]{"settings",""},new[]{"guide","0"},new[]{"guide","1"},new[]{"guide","2"},new[]{"guide","3"},new[]{"guide","4"}};
    foreach(var size in new[]{new Size(1360,900),new Size(1024,768),new Size(800,660),new Size(720,600)}){
     w.Width=size.Width;w.Height=size.Height;var errors=new List<string>();
     foreach(var sc in screens){
-     w.Show(sc[0]);if(sc[1]!="")bots.SetTab(sc[1]);
+     w.Show(sc[0]);if(sc[0]=="guide")guide.Go(int.Parse(sc[1]));else if(sc[1]!="")bots.SetTab(sc[1]);
      await Settle(w);
-     string name=sc[1]==""?sc[0]:sc[1];
+     string name=sc[0]=="guide"?"guide-"+sc[1]:sc[1]==""?sc[0]:sc[1];
      foreach(var err in Overflow(w))errors.Add(name+" : "+err);
      double used=w.BarChips.ActualWidth+(w.BarPath.IsVisible?w.BarPath.ActualWidth+16:0);
      if(used>w.Bar.ActualWidth+0.5)errors.Add(name+" : barre d’état trop chargée");
@@ -75,6 +76,7 @@ namespace DockApp {
    if(!w.UpdateBannerShown)fx.Add("bandeau de mise à jour absent");
    if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("9.9.9.0")))fx.Add("version absente du bandeau");
    Capture(w,Path.Combine(dir,"disdock-update-banner.png"));
+   if(guide.LogText.Contains("0011223344556677")||!guide.LogText.Contains("DISDOCK_CLIENT_SECRET=•"))fx.Add("secret de l’agent visible dans le journal du guide");
    foreach(var pair in new[]{new[]{"https://github.com/fpvs60/aurora-bot.git","fpvs60/aurora-bot"},new[]{"git@github.com:fpvs60/aurora-bot.git","fpvs60/aurora-bot"},new[]{"https://github.com/fpvs60/aurora-bot/tree/main","fpvs60/aurora-bot"},new[]{"fpvs60/aurora-bot","fpvs60/aurora-bot"},new[]{"github.com/a-b/c.d","a-b/c.d"}})
     if(DeployPanel.NormalizeRepo(pair[0])!=pair[1])fx.Add("URL de dépôt mal lue : "+pair[0]+" → "+DeployPanel.NormalizeRepo(pair[0]));
    // Formulaire « Nouveau bot » : modèles du serveur, langage manquant signalé, valeurs envoyées.

@@ -38,6 +38,7 @@ namespace DockApp {
   public string ClientSecret="";
   public bool AutoConnect=false;
   public string Language=""; // fr | en ; vide = langue de Windows
+  public bool GuideDone=false; // guide d'installation terminé ou passé
   public static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Disdock"); } }
   public static string ConfigPath { get { return Path.Combine(Folder,"settings.dat"); } }
   public static string LoadWarning="";

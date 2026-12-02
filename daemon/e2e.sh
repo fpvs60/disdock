@@ -21,7 +21,8 @@ wait_api() {
 fail() { echo "FAIL: $*" >&2; journalctl -u disdockd -n 50 --no-pager >&2 || true; exit 1; }
 
 step "install"
-sh "$HERE/install.sh" --binary "$BIN" > "$OUT"
+sh "$HERE/install.sh" --binary "$BIN" --runtimes git,python > "$OUT"
+python3 -c "import venv, ensurepip" || fail "--runtimes python did not install venv support"
 cat "$OUT"
 ID="$(sed -n 's/^DISDOCK_CLIENT_ID=//p' "$OUT")"
 SECRET="$(sed -n 's/^DISDOCK_CLIENT_SECRET=//p' "$OUT")"
@@ -41,6 +42,17 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$API/api/servers")"
 TOKEN="$(curl -fsS -d grant_type=client_credentials -d "client_id=$ID" -d "client_secret=$SECRET" "$API/oauth2/token" | sed -n 's/.*"access_token":"\([0-9a-f]*\)".*/\1/p')"
 [ -n "$TOKEN" ] || fail "no token"
 call() { curl -fsS -H "Authorization: Bearer $TOKEN" "$@"; }
+
+step "second access for another PC (what the setup guide does when the agent is already installed)"
+sh -c "disdockd client add -name 'Disdock PC2' && systemctl restart disdockd" > "$OUT"
+ID2="$(sed -n 's/^DISDOCK_CLIENT_ID=//p' "$OUT")"
+SECRET2="$(sed -n 's/^DISDOCK_CLIENT_SECRET=//p' "$OUT")"
+[ -n "$ID2" ] && [ -n "$SECRET2" ] && [ "$ID2" != "$ID" ] || fail "client add did not print a new access"
+wait_api
+for pair in "$ID:$SECRET" "$ID2:$SECRET2"; do
+  curl -fsS -o /dev/null -d grant_type=client_credentials -d "client_id=${pair%%:*}" -d "client_secret=${pair#*:}" "$API/oauth2/token" || fail "an access stopped working after client add"
+done
+TOKEN="$(curl -fsS -d grant_type=client_credentials -d "client_id=$ID" -d "client_secret=$SECRET" "$API/oauth2/token" | sed -n 's/.*"access_token":"\([0-9a-f]*\)".*/\1/p')"
 
 step "create bot"
 BOT="$(call -H 'Content-Type: application/json' -d '{"name":"E2E bot","runtime":"custom","start":"sh main.sh","install":"echo installing as $(id -un) && touch installed.flag"}' "$API/api/servers" | sed -n 's/.*"id":"\([a-z0-9]*\)".*/\1/p')"
