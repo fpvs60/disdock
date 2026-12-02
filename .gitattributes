@@ -4,3 +4,4 @@
 *.yml text eol=lf
 *.ico binary
 *.png binary
+daemon/_templates/** text eol=lf
