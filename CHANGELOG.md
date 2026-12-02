@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-02
+
 ### Added
 - Full English interface: every screen, message and dialog is available in English and French (Settings → Preferences).
 - `install.sh --uninstall` removes the agent and the bot services and keeps bot files; `--uninstall --purge` also deletes bot files, bot users and settings.
