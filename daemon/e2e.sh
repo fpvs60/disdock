@@ -10,6 +10,14 @@ OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
 step() { echo "== $*"; }
+# systemd reports "active" slightly before the agent listens: wait until it answers.
+wait_api() {
+  for i in $(seq 1 50); do
+    curl -fsS -o /dev/null "$API/" 2>/dev/null && return 0
+    sleep 0.2
+  done
+  fail "the agent does not answer on $API"
+}
 fail() { echo "FAIL: $*" >&2; journalctl -u disdockd -n 50 --no-pager >&2 || true; exit 1; }
 
 step "install"
@@ -20,10 +28,12 @@ SECRET="$(sed -n 's/^DISDOCK_CLIENT_SECRET=//p' "$OUT")"
 [ -n "$ID" ] && [ -n "$SECRET" ] || fail "no client printed"
 [ "$(stat -c %a /etc/disdock/disdockd.json)" = 600 ] || fail "config readable by others"
 grep -q "$SECRET" /etc/disdock/disdockd.json && fail "secret stored in clear"
+wait_api
 
 step "re-install keeps the access"
 sh "$HERE/install.sh" --binary "$BIN" > "$OUT"
 grep -q DISDOCK_CLIENT_SECRET "$OUT" && fail "update created a new access"
+wait_api
 
 step "auth"
 code="$(curl -s -o /dev/null -w '%{http_code}' "$API/api/servers")"
