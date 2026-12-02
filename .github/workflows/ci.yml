@@ -52,3 +52,50 @@ jobs:
       - name: End-to-end on systemd
         # Real install, sandboxed bot, files, variables, logs, stop and delete.
         run: sudo sh ./e2e.sh ./disdockd
+
+  templates:
+    # Each bot template is installed and started (without a token) with the oldest toolchain it
+    # supports, i.e. what Ubuntu 24.04 ships: Node 18, Python 3.12, Go 1.22, Rust 1.75.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [node, typescript, python, go, rust]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.mod
+      - name: Export the template with disdockd
+        working-directory: daemon
+        run: go run . template export ${{ matrix.template }} "$RUNNER_TEMP/bot"
+      - if: matrix.template == 'node' || matrix.template == 'typescript'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 18
+      - if: matrix.template == 'python'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - if: matrix.template == 'go'
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.22'
+          cache: false
+      - if: matrix.template == 'rust'
+        run: |
+          rustup toolchain install 1.75 --profile minimal
+          echo "RUSTUP_TOOLCHAIN=1.75" >> "$GITHUB_ENV"
+      - name: Install command, then start without a token
+        working-directory: ${{ runner.temp }}/bot
+        run: |
+          spec="$GITHUB_WORKSPACE/daemon/_templates/${{ matrix.template }}/template.json"
+          install="$(jq -r .install "$spec")"
+          start="$(jq -r .start "$spec")"
+          echo "+ $install"; sh -c "$install"
+          set +e
+          out="$(DISCORD_TOKEN= timeout 60 sh -c "$start" 2>&1)"; code=$?
+          set -e
+          echo "+ $start → exit $code"; echo "$out"
+          [ "$code" -eq 1 ] && echo "$out" | grep -q "DISCORD_TOKEN is not set"

@@ -26,7 +26,7 @@ Disdock is a native Windows app (WPF, no Electron) that connects to your own Lin
 |---|---|
 | 1 | Foundations: bots-only app, public repo, update notifications, EN/FR ✅ |
 | 2 | `disdockd`: Go agent on the server (systemd), one isolated service per bot, logs, metrics ✅ |
-| 3 | Bot templates: Node.js, TypeScript, Python, Go, Rust |
+| 3 | Bot templates: Node.js, TypeScript, Python, Go, Rust ✅ |
 | 4 | GitHub integration: link a repo/branch, automatic deploy on push (agent polls GitHub), rollback |
 | 5 | First-run guide: create/connect the EC2 instance, SSH key, install `disdockd`, first bot |
 | 6 | Polish, docs, 1.0 |
@@ -55,6 +55,20 @@ sudo sh install.sh
 ```
 
 The first install prints `DISDOCK_CLIENT_ID` and `DISDOCK_CLIENT_SECRET`: paste them in **Disdock → Settings** (agent port `7745`). Install the language runtimes your bots need (Node.js, Python, Go, Rust) on the server.
+
+## Bot templates
+
+**Add a bot** offers ready-to-run templates, embedded in `disdockd` (`daemon/_templates`). Each one has `/ping` and `/about` slash commands, reads `DISCORD_TOKEN` (and optionally `GUILD_ID`, a test server where commands appear instantly), and stops cleanly when Disdock stops it.
+
+| Template | Library | Install command | Server needs |
+|---|---|---|---|
+| Node.js | discord.js 14 | `npm ci --omit=dev` | Node.js 18+ |
+| TypeScript | discord.js 14 | `npm ci`, `npm run build`, `npm prune --omit=dev` | Node.js 18+ |
+| Python | discord.py 2 | virtual env + `pip install -r requirements.txt` | Python 3.8+ with `python3-venv` |
+| Go | discordgo | `go build -o bot .` | Go 1.22+ |
+| Rust | serenity 0.12 | `cargo build --release --locked` | Rust 1.75+ (first build takes minutes) |
+
+The form tells you when a runtime is missing on the server and how to install it. CI installs and starts every template with the oldest supported toolchain. To try one locally: `disdockd template export node ./my-bot`.
 
 ## Build from source
 
@@ -127,6 +141,10 @@ sudo sh install.sh
 ```
 
 La première installation affiche `DISDOCK_CLIENT_ID` et `DISDOCK_CLIENT_SECRET` : collez-les dans **Disdock → Réglages** (port de l'agent `7745`).
+
+### Modèles de bots
+
+**Ajouter un bot** propose des modèles prêts à démarrer : Node.js et TypeScript (discord.js 14), Python (discord.py 2), Go (discordgo) et Rust (serenity). Chacun a les commandes `/ping` et `/about`, lit `DISCORD_TOKEN` (et `GUILD_ID`, facultatif : serveur de test où les commandes apparaissent tout de suite). Le formulaire signale si le langage manque sur le serveur et comment l'installer.
 
 ### Compiler
 

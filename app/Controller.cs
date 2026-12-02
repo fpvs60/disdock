@@ -70,13 +70,20 @@ namespace DockApp {
    if(ActionBusy||FileBusy)throw new Exception(L.T("Une opération est déjà en cours.","An operation is already running."));
    var current=api;int g=generation;ActionBusy=true;Notify();
    try{
-    var body=Encoding.UTF8.GetBytes(Json.Encode(new{name=Json.Str(data,"name").Trim(),runtime=Json.Str(data,"runtime"),start=Json.Str(data,"start").Trim(),install=Json.Str(data,"install").Trim()}));
+    var request=new Dictionary<string,object>{{"name",Json.Str(data,"name").Trim()},{"start",Json.Str(data,"start").Trim()},{"install",Json.Str(data,"install").Trim()}};
+    if(Json.Str(data,"template")!="")request["template"]=Json.Str(data,"template");else request["runtime"]=Json.Str(data,"runtime")==""?"custom":Json.Str(data,"runtime");
+    var body=Encoding.UTF8.GetBytes(Json.Encode(request));
     var created=Json.Decode(Encoding.UTF8.GetString(await current.Request("POST","/api/servers",body)));string id=Json.Str(created,"id");
     if(g!=generation)throw new Exception(L.T("La connexion a changé.","The connection changed."));
     Record("bot","success",id,L.T("Bot créé","Bot created"),Json.Str(created,"name"));
     await Refresh(true);if(Bots.Any(b=>b.Id==id)){Selected=id;logRevision++;Logs="";epoch=0;}
     return created;
    }finally{if(g==generation)ActionBusy=false;Notify();}
+  }
+  // disdockd : modèles de bots du serveur, avec les langages qui y manquent.
+  public async Task<object> Templates(){
+   Require();if(Agent!="disdockd")throw new Exception(L.T("Les modèles nécessitent l’agent disdockd.","Templates require the disdockd agent."));
+   return await api.Get("/api/templates");
   }
   // disdockd : lance la commande d'installation (npm ci, pip install…) sous l'utilisateur du bot.
   public async Task InstallBot(){

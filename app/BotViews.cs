@@ -94,10 +94,10 @@ namespace DockApp {
   }
 
   async Task AddBot(){
-   if(Json.Str(Main.S,"agent")!="disdockd"){if(Dialogs.Confirm(Main,L.T("Ajouter un bot","Add a bot"),L.T("Avec PufferPanel, la création et l'’installation se font dans son interface. Revenez ensuite ici et cliquez sur Actualiser.","With PufferPanel, bots are created in its own interface. Come back here and click Refresh afterwards.")))await Main.Call("panel");return;}
-   var d=Dialogs.NewBot(Main);if(d==null)return;
-   await Main.Call("botCreate",d);SetTab("files");
-   Main.ShowNotice(L.T("Bot créé. Ajoutez ses fichiers ici, son token dans Configuration, puis installez ses dépendances et démarrez-le.","Bot created. Add its files here, its token in Configuration, then install its dependencies and start it."));
+   if(Json.Str(Main.S,"agent")!="disdockd"){if(Dialogs.Confirm(Main,L.T("Ajouter un bot","Add a bot"),L.T("Avec PufferPanel, la création et l’installation se font dans son interface. Revenez ensuite ici et cliquez sur Actualiser.","With PufferPanel, bots are created in its own interface. Come back here and click Refresh afterwards.")))await Main.Call("panel");return;}
+   var catalogue=await Main.Call("templates");var d=Dialogs.NewBot(Main,Json.Array(Json.Get(catalogue,"templates")).ToArray());if(d==null)return;
+   await Main.Call("botCreate",d);bool fromTemplate=d.ContainsKey("template");SetTab(fromTemplate?"config":"files");
+   Main.ShowNotice(fromTemplate?L.T("Bot créé depuis le modèle. Étapes suivantes : son token ici, puis « Installer les dépendances », puis Démarrer.","Bot created from the template. Next: its token here, then “Install dependencies”, then Start."):L.T("Bot créé. Ajoutez ses fichiers ici, son token dans Configuration, puis installez ses dépendances et démarrez-le.","Bot created. Add its files here, its token in Configuration, then install its dependencies and start it."));
   }
   public override void Render(){
    var s=Main.S;bool on=Json.Bool(s,"connected"),api=Json.Bool(s,"apiReady"),busy=Json.Bool(s,"busy"),fileBusy=Json.Bool(s,"fileBusy");

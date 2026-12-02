@@ -1,0 +1,12 @@
+{
+  "name": "TypeScript",
+  "description": "discord.js 14 in TypeScript, compiled to dist/ on install.",
+  "runtime": "typescript",
+  "start": "node dist/index.js",
+  "install": "npm ci --no-audit --no-fund && npm run build && npm prune --omit=dev --no-audit --no-fund",
+  "requires": ["node", "npm"],
+  "hint": "Install Node.js 18 or newer on the server, for example: sudo apt install nodejs npm",
+  "variables": {
+    "GUILD_ID": { "value": "", "display": "Test server ID (optional: registers slash commands instantly there)", "userEditable": true }
+  }
+}

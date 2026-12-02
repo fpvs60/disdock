@@ -1,0 +1,13 @@
+[package]
+name = "bot"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.75"
+publish = false
+
+[dependencies]
+serenity = { version = "0.12", default-features = false, features = ["builder", "cache", "client", "gateway", "http", "model", "utils", "rustls_backend"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+
+[profile.release]
+strip = true

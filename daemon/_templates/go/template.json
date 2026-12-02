@@ -1,0 +1,12 @@
+{
+  "name": "Go",
+  "description": "discordgo with the /ping and /about slash commands, compiled to a single binary.",
+  "runtime": "go",
+  "start": "./bot",
+  "install": "go build -o bot .",
+  "requires": ["go"],
+  "hint": "Install Go 1.22 or newer on the server, for example: sudo apt install golang-go",
+  "variables": {
+    "GUILD_ID": { "value": "", "display": "Test server ID (optional: registers slash commands instantly there)", "userEditable": true }
+  }
+}

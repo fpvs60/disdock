@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -26,6 +27,8 @@ Usage:
                                            create another app access (prints its secret once)
   disdockd client list [-config PATH]
   disdockd metrics [-once]                 print server metrics as JSON lines (used by the app)
+  disdockd template list                   bot templates and the runtimes this server is missing
+  disdockd template export ID DIR          write a template to a folder
   disdockd version
 `
 
@@ -44,6 +47,8 @@ func main() {
 		err = cmdClient(os.Args[2:])
 	case "metrics":
 		err = cmdMetrics(os.Args[2:])
+	case "template":
+		err = cmdTemplate(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println("disdockd", Version)
 	case "help", "-h", "--help":
@@ -158,6 +163,28 @@ func cmdClient(args []string) error {
 		return errors.New("expected: client add | client list")
 	}
 	return nil
+}
+
+func cmdTemplate(args []string) error {
+	switch {
+	case len(args) == 1 && args[0] == "list":
+		list, err := Templates()
+		if err != nil {
+			return err
+		}
+		for _, t := range list {
+			st := t.Status()
+			state := "ready"
+			if !st.Available {
+				state = "missing " + strings.Join(st.Missing, ", ") + " — " + t.Hint
+			}
+			fmt.Printf("%-11s %-11s %s\n", t.ID, t.Name, state)
+		}
+		return nil
+	case len(args) == 3 && args[0] == "export":
+		return ExportTemplate(args[1], args[2])
+	}
+	return errors.New("expected: template list | template export ID DIR")
 }
 
 func cmdMetrics(args []string) error {

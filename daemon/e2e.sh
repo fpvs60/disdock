@@ -83,6 +83,33 @@ systemctl is-enabled --quiet "disdock-bot-$BOT.service" || fail "started bot not
 sleep 2
 call "$API/api/servers/$BOT/stats" | grep -q '"memory":[1-9]' || fail "no memory figure"
 
+step "template: Node.js bot installed in its sandbox"
+call "$API/api/templates" > "$OUT"
+for t in node typescript python go rust; do grep -q "\"id\":\"$t\"" "$OUT" || fail "template $t not listed"; done
+TPL="$(call -H 'Content-Type: application/json' -d '{"template":"node","name":"Template bot"}' "$API/api/servers" | sed -n 's/.*"id":"\([a-z0-9]*\)".*/\1/p')"
+[ -n "$TPL" ] || fail "no template bot id"
+[ -f "/var/lib/disdock/bots/$TPL/app/package-lock.json" ] || fail "template files not copied"
+call "$API/api/servers/$TPL/data" | grep -q GUILD_ID || fail "template variables missing"
+if command -v npm >/dev/null 2>&1; then
+  call -X POST "$API/api/servers/$TPL/install" >/dev/null
+  for i in $(seq 1 120); do
+    call "$API/api/servers/$TPL/status" | grep -q '"installing":false' && break
+    sleep 1
+  done
+  [ -d "/var/lib/disdock/bots/$TPL/app/node_modules/discord.js" ] || { call "$API/api/servers/$TPL/console?time=0"; fail "npm ci did not install discord.js"; }
+  call -X POST "$API/api/servers/$TPL/start" >/dev/null
+  for i in $(seq 1 20); do
+    call "$API/api/servers/$TPL/console?time=0" > "$OUT"
+    grep -q "DISCORD_TOKEN is not set" "$OUT" && break
+    sleep 1
+  done
+  grep -q "DISCORD_TOKEN is not set" "$OUT" || { cat "$OUT"; fail "template bot did not start"; }
+  call -X POST "$API/api/servers/$TPL/stop" >/dev/null
+else
+  echo "npm not installed: install step skipped"
+fi
+call -X DELETE "$API/api/servers/$TPL" >/dev/null
+
 step "metrics"
 disdockd metrics -once | grep -q '"schema":1' || fail "metrics"
 

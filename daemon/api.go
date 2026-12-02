@@ -29,6 +29,8 @@ type Server struct {
 	building map[string]bool
 	cpu      map[string]cpuSample
 	botLocks map[string]*sync.Mutex
+
+	templateStatus func(Template) TemplateStatus // replaced in tests (no runtimes on the test machine)
 }
 
 type cpuSample struct {
@@ -40,6 +42,7 @@ func NewServer(cfg *Config, store *Store, sys Manager) *Server {
 	s := &Server{cfg: cfg, store: store, sys: sys, now: time.Now,
 		building: map[string]bool{}, cpu: map[string]cpuSample{}, botLocks: map[string]*sync.Mutex{}}
 	s.auth = NewAuth(func() []Client { return s.cfg.Clients })
+	s.templateStatus = Template.Status
 	return s
 }
 
@@ -58,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 			h(w, r)
 		})
 	}
+	api("GET /api/templates", s.listTemplates)
 	api("GET /api/servers", s.listBots)
 	api("POST /api/servers", s.createBot)
 	api("GET /api/servers/{id}", s.getBot)
@@ -185,11 +189,27 @@ func (s *Server) listBots(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"servers": list, "metadata": map[string]any{"paging": map[string]any{"page": 1, "size": len(list), "total": len(list)}}})
 }
 
+// listTemplates tells the app which templates exist and which runtimes this server is missing.
+func (s *Server) listTemplates(w http.ResponseWriter, r *http.Request) {
+	list, err := Templates()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]TemplateStatus, 0, len(list))
+	for _, t := range list {
+		st := s.templateStatus(t)
+		out = append(out, st)
+	}
+	writeJSON(w, 200, map[string]any{"templates": out})
+}
+
 type botInput struct {
-	Name    *string `json:"name"`
-	Runtime *string `json:"runtime"`
-	Start   *string `json:"start"`
-	Install *string `json:"install"`
+	Name     *string `json:"name"`
+	Runtime  *string `json:"runtime"`
+	Start    *string `json:"start"`
+	Install  *string `json:"install"`
+	Template string  `json:"template"` // creation only: copy a built-in template
 }
 
 func (in botInput) apply(b *Bot) {
@@ -214,6 +234,17 @@ func (s *Server) createBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b Bot
+	var tpl *Template
+	if in.Template != "" {
+		t, err := GetTemplate(in.Template)
+		if err != nil {
+			fail(w, badRequest("unknown template %q", in.Template))
+			return
+		}
+		tpl = &t
+		// The template gives the defaults; the request may still override name and commands.
+		b = Bot{Name: t.Name + " bot", Runtime: t.Runtime, Start: t.Start, Install: t.Install}
+	}
 	in.apply(&b)
 	if err := b.validate(); err != nil {
 		fail(w, userError{err})
@@ -231,6 +262,9 @@ func (s *Server) createBot(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = chownTree(b, s.store)
+	}
+	if err == nil && tpl != nil {
+		err = s.applyTemplate(b, *tpl)
 	}
 	if err != nil {
 		s.store.Delete(b.ID)

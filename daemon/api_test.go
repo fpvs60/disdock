@@ -96,12 +96,13 @@ func (f *fakeSystem) RunBuild(b Bot, s *Store) error {
 }
 
 type harness struct {
-	t     *testing.T
-	srv   *httptest.Server
-	sys   *fakeSystem
-	store *Store
-	cfg   *Config
-	token string
+	t      *testing.T
+	srv    *httptest.Server
+	sys    *fakeSystem
+	store  *Store
+	cfg    *Config
+	token  string
+	secret string
 }
 
 func setup(t *testing.T) *harness {
@@ -118,7 +119,7 @@ func setup(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	sys := newFake()
-	h := &harness{t: t, sys: sys, store: store, cfg: cfg}
+	h := &harness{t: t, sys: sys, store: store, cfg: cfg, secret: secret}
 	h.srv = httptest.NewServer(NewServer(cfg, store, sys).Handler())
 	t.Cleanup(h.srv.Close)
 	res, err := http.PostForm(h.srv.URL+"/oauth2/token", url.Values{"grant_type": {"client_credentials"}, "client_id": {client.ID}, "client_secret": {secret}})

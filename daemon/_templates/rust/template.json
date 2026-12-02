@@ -1,0 +1,12 @@
+{
+  "name": "Rust",
+  "description": "serenity 0.12 with the /ping and /about slash commands (first build takes a few minutes).",
+  "runtime": "rust",
+  "start": "./target/release/bot",
+  "install": "cargo build --release --locked",
+  "requires": ["cargo"],
+  "hint": "Install Rust 1.75 or newer for all users, for example: sudo apt install cargo",
+  "variables": {
+    "GUILD_ID": { "value": "", "display": "Test server ID (optional: registers slash commands instantly there)", "userEditable": true }
+  }
+}

@@ -71,6 +71,19 @@ namespace DockApp {
    if(!w.UpdateBannerShown)fx.Add("bandeau de mise à jour absent");
    if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("9.9.9.0")))fx.Add("version absente du bandeau");
    Capture(w,Path.Combine(dir,"disdock-update-banner.png"));
+   // Formulaire « Nouveau bot » : modèles du serveur, langage manquant signalé, valeurs envoyées.
+   { var catalogue=new object[]{Json.Decode("{\"id\":\"node\",\"name\":\"Node.js\",\"description\":\"discord.js 14 with /ping and /about.\",\"start\":\"node index.js\",\"install\":\"npm ci --omit=dev\",\"available\":true,\"missing\":[]}"),
+      Json.Decode("{\"id\":\"rust\",\"name\":\"Rust\",\"description\":\"serenity 0.12.\",\"start\":\"./target/release/bot\",\"install\":\"cargo build --release\",\"available\":false,\"missing\":[\"cargo\"],\"hint\":\"sudo apt install cargo\"}")};
+     string dialogErr="";var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(700)};
+     timer.Tick+=(o,e)=>{timer.Stop();var dlg=Application.Current.Windows.OfType<Window>().FirstOrDefault(x=>x!=w&&x.IsVisible);
+      if(dlg==null){dialogErr="formulaire Nouveau bot absent";return;}
+      dlg.UpdateLayout();Capture(dlg,Path.Combine(dir,"disdock-new-bot.png"));
+      if(!Descendants<TextBlock>(dlg).Any(t=>t.Text.Contains("Absent du serveur : cargo")))dialogErr="langage manquant non signalé";
+      Descendants<TextBox>(dlg).First().Text="Mon bot";
+      var create=Descendants<Button>(dlg).First(b=>Label(b)=="Créer le bot");create.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));};
+     timer.Start();var picked=Dialogs.NewBot(w,catalogue);
+     if(dialogErr!="")fx.Add(dialogErr);
+     else if(picked==null||Json.Str(picked,"template")!="node"||Json.Str(picked,"name")!="Mon bot"||Json.Str(picked,"start")!="node index.js"||Json.Str(picked,"install")!="npm ci --omit=dev")fx.Add("valeurs du formulaire Nouveau bot ("+Json.Encode(picked)+")"); }
    bots.SetTab("files");bots.Explorer.SetSearch("app");await Settle(w);if(bots.Explorer.VisibleCount!=1)fx.Add("recherche explorateur");bots.Explorer.SetSearch("");
    bots.Explorer.Fixture(Enumerable.Range(0,5000).Select(i=>F("item-"+i+".txt",i)));w.Show("bots");bots.SetTab("files");await Settle(w);
    int realized=Descendants<ListViewItem>(w).Count();if(bots.Explorer.VisibleCount!=5000||realized>200)fx.Add("liste virtualisée ("+realized+" lignes créées)");

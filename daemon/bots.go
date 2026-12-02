@@ -280,6 +280,31 @@ func (s *Store) SetVariables(id string, values map[string]any) (map[string]Varia
 	return vars, s.writeVariables(id, vars)
 }
 
+// DefineVariables declares variables (with their label and type) without overwriting existing ones.
+func (s *Store) DefineVariables(id string, defs map[string]Variable) error {
+	if !idPattern.MatchString(id) {
+		return ErrNotFound
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	vars, err := s.readVariables(id)
+	if err != nil {
+		return err
+	}
+	for k, v := range defs {
+		if !varNamePattern.MatchString(k) {
+			return fmt.Errorf("invalid variable name %q", k)
+		}
+		if _, exists := vars[k]; !exists {
+			if v.Value == nil {
+				v.Value = ""
+			}
+			vars[k] = v
+		}
+	}
+	return s.writeVariables(id, vars)
+}
+
 func (s *Store) writeVariables(id string, vars map[string]Variable) error {
 	raw, err := json.MarshalIndent(vars, "", "  ")
 	if err != nil {

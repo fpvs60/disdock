@@ -1,0 +1,13 @@
+{
+  "name": "Python",
+  "description": "discord.py 2 with the /ping and /about slash commands, in a virtual environment.",
+  "runtime": "python",
+  "start": "./.venv/bin/python -u main.py",
+  "install": "python3 -m venv .venv && ./.venv/bin/pip install --disable-pip-version-check -q -r requirements.txt",
+  "requires": ["python3"],
+  "check": "python3 -c \"import venv, ensurepip\"",
+  "hint": "Install Python 3.8 or newer with venv support, for example: sudo apt install python3 python3-venv",
+  "variables": {
+    "GUILD_ID": { "value": "", "display": "Test server ID (optional: registers slash commands instantly there)", "userEditable": true }
+  }
+}
