@@ -54,7 +54,7 @@ namespace DockApp {
     }
     if(size.Width==1360){w.Show("bots");bots.SetTab("deploy");await Settle(w);CaptureElement(bots.Deploy.Root,Path.Combine(dir,"disdock-deploy-panel.png"));
      if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("previous version 8f3c2a1 restored")))errors.Add("historique : retour arrière non affiché");
-     if(!Descendants<Button>(w).Any(b=>Label(b)=="Remettre cette version"))errors.Add("historique : bouton de retour absent");}
+     if(!Descendants<Button>(w).Any(b=>Label(b)==L.T("Remettre cette version","Restore this version")))errors.Add("historique : bouton de retour absent");}
     if(size.Width==1360){w.Show("bots");bots.SetTab("files");bots.Explorer.SetTiles(true);await Settle(w);Capture(w,Path.Combine(dir,"disdock-tiles.png"));bots.Explorer.SetTiles(false);
      monitor.ShowProcesses();w.Show("monitor");await Settle(w);Capture(w,Path.Combine(dir,"disdock-processes.png"));}
     // Secrets jamais affichés
@@ -86,9 +86,9 @@ namespace DockApp {
      timer.Tick+=(o,e)=>{timer.Stop();var dlg=Application.Current.Windows.OfType<Window>().FirstOrDefault(x=>x!=w&&x.IsVisible);
       if(dlg==null){dialogErr="formulaire Nouveau bot absent";return;}
       dlg.UpdateLayout();Capture(dlg,Path.Combine(dir,"disdock-new-bot.png"));
-      if(!Descendants<TextBlock>(dlg).Any(t=>t.Text.Contains("Absent du serveur : cargo")))dialogErr="langage manquant non signalé";
+      if(!Descendants<TextBlock>(dlg).Any(t=>t.Text.Contains(L.T("Absent du serveur : cargo","Missing on the server: cargo"))))dialogErr="langage manquant non signalé";
       Descendants<TextBox>(dlg).First().Text="Mon bot";
-      var create=Descendants<Button>(dlg).First(b=>Label(b)=="Créer le bot");create.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));};
+      var create=Descendants<Button>(dlg).First(b=>Label(b)==L.T("Créer le bot","Create bot"));create.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));};
      timer.Start();var picked=Dialogs.NewBot(w,catalogue);
      if(dialogErr!="")fx.Add(dialogErr);
      else if(picked==null||Json.Str(picked,"template")!="node"||Json.Str(picked,"name")!="Mon bot"||Json.Str(picked,"start")!="node index.js"||Json.Str(picked,"install")!="npm ci --omit=dev")fx.Add("valeurs du formulaire Nouveau bot ("+Json.Encode(picked)+")"); }
@@ -96,7 +96,7 @@ namespace DockApp {
    bots.Explorer.Fixture(Enumerable.Range(0,5000).Select(i=>F("item-"+i+".txt",i)));w.Show("bots");bots.SetTab("files");await Settle(w);
    int realized=Descendants<ListViewItem>(w).Count();if(bots.Explorer.VisibleCount!=5000||realized>200)fx.Add("liste virtualisée ("+realized+" lignes créées)");
    monitor.Fixture();w.Show("monitor");await Settle(w); // mesures fraîches (elles expirent après 12 s, comme en vrai)
-   if(!monitor.MetricText.Contains("Gio"))fx.Add("valeurs de supervision ("+monitor.MetricText+")");if(monitor.ProcessCount!=2)fx.Add("liste des processus");
+   if(!monitor.MetricText.Contains(L.T("Gio","GiB")))fx.Add("valeurs de supervision ("+monitor.MetricText+")");if(monitor.ProcessCount!=2)fx.Add("liste des processus");
    results.Add(new{width=0,height=0,result=new{ok=fx.Count==0,errors=fx}});
    return results;
   }

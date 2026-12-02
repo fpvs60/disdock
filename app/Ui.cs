@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 
 namespace DockApp {
- // Briques d'interface WPF au style de Dock (cartes, boutons, badges, tableaux, champs).
+ // Briques d'interface WPF de Disdock (cartes, boutons, badges, tableaux, champs).
  static class Ui {
   public static ResourceDictionary Theme;
   public static Action<string> OnError=delegate{};

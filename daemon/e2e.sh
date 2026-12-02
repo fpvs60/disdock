@@ -163,4 +163,18 @@ call -X DELETE "$API/api/servers/$BOT" >/dev/null
 [ ! -e "/etc/systemd/system/disdock-bot-$BOT.service" ] || fail "unit kept"
 id "dd-$BOT" >/dev/null 2>&1 && fail "bot user kept"
 
+step "uninstall keeps bot files, purge removes everything"
+KEEP="$(call -H 'Content-Type: application/json' -d '{"name":"Kept bot","start":"sleep 3600"}' "$API/api/servers" | sed -n 's/.*"id":"\([a-z0-9]*\)".*/\1/p')"
+call -X POST "$API/api/servers/$KEEP/start" >/dev/null
+sleep 2
+systemctl is-active --quiet "disdock-bot-$KEEP.service" || fail "bot to keep did not start"
+sh "$HERE/install.sh" --uninstall
+systemctl is-active --quiet disdockd && fail "agent still running after uninstall"
+systemctl is-active --quiet "disdock-bot-$KEEP.service" && fail "bot still running after uninstall"
+[ ! -e /usr/local/bin/disdockd ] && [ ! -e "/etc/systemd/system/disdock-bot-$KEEP.service" ] || fail "agent or bot unit left after uninstall"
+[ -d "/var/lib/disdock/bots/$KEEP/app" ] && [ -f /etc/disdock/disdockd.json ] && id "dd-$KEEP" >/dev/null 2>&1 || fail "uninstall removed data that should be kept"
+sh "$HERE/install.sh" --uninstall --purge
+[ ! -e /var/lib/disdock ] && [ ! -e /etc/disdock ] || fail "purge left data behind"
+id "dd-$KEEP" >/dev/null 2>&1 && fail "purge left the bot user"
+
 echo "PASS: disdockd end-to-end on $(uname -sr)"

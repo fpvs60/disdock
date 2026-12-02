@@ -6,9 +6,11 @@
 
 Disdock is a native Windows app (WPF, no Electron) that connects to your own Linux server (an AWS EC2 instance, a VPS…) over SSH and lets you run your Discord bots there: start/stop, live console, files, configuration, server monitoring, and an activity log. Secrets stay on your machine, encrypted for your Windows account.
 
-> **Status: early development.** On the server, Disdock talks to **`disdockd`**, a small open-source Go agent from this repository (servers running [PufferPanel](https://www.pufferpanel.com/) still work too).
+On the server, Disdock talks to **`disdockd`**, a small open-source Go agent from this repository (servers running [PufferPanel](https://www.pufferpanel.com/) still work too).
 
-## Features (today)
+**Documentation:** [architecture](docs/architecture.md) · [agent API](docs/agent-api.md) · [GitHub deployment](docs/github-deploy.md) · [troubleshooting](docs/troubleshooting.md) · [contributing](CONTRIBUTING.md) · [security](SECURITY.md) · [changelog](CHANGELOG.md)
+
+## Features
 
 - **Private SSH tunnel** to your server: nothing is exposed to the internet.
 - **Bots**: start, stop, restart, live console with level filters and search.
@@ -29,7 +31,7 @@ Disdock is a native Windows app (WPF, no Electron) that connects to your own Lin
 | 3 | Bot templates: Node.js, TypeScript, Python, Go, Rust ✅ |
 | 4 | GitHub integration: link a repo/branch, automatic deploy on push (agent polls GitHub), rollback ✅ |
 | 5 | First-run guide: create/connect the EC2 instance, SSH key, install `disdockd`, first bot ✅ |
-| 6 | Polish, docs, 1.0 |
+| 6 | Polish, full English interface, docs, uninstall, 1.0 ✅ |
 
 ## Install
 
@@ -97,7 +99,7 @@ No SDK needed for the app: it compiles with the C# compiler shipped with Windows
 ```powershell
 cd app
 .\build.ps1        # → app\dist\Disdock.exe
-.\test.ps1         # logic suites + WPF self-test at 4 window sizes
+.\test.ps1         # logic suites + WPF self-test in French and English at 4 window sizes
 ```
 
 The agent needs Go 1.25+:
@@ -108,17 +110,16 @@ go test ./...                  # unit tests (any OS)
 sudo sh e2e.sh ./disdockd      # end-to-end test, only on a throwaway Linux VM with systemd
 ```
 
-## Publishing a release (maintainers)
+See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions, templates and the release process.
 
-1. Bump `AssemblyVersion` / `AssemblyFileVersion` in `app/Program.cs` (for example `0.2.0.0`).
-2. Push a tag with the same version: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The release workflow builds, tests, packages `Disdock-Windows-x64.zip` (with a SHA-256 manifest) and publishes the release. Users get the update banner the next time they open Disdock.
+## Uninstall
+
+- App: delete its folder, and `%LOCALAPPDATA%\Disdock` for its settings.
+- Agent: `sudo sh install.sh --uninstall` keeps bot files and settings; `--uninstall --purge` deletes everything, including bot users.
 
 ## Security
 
-- Disdock only talks to your server through the SSH tunnel and to `api.github.com` for updates.
-- Never commit tokens, `.env` files or `.pem` keys; the `.gitignore` blocks the usual ones.
-- Found a vulnerability? Please open a private security advisory on GitHub instead of a public issue.
+Disdock only talks to your server through the SSH tunnel and to `api.github.com` for updates. Please report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 ## License
 
@@ -132,7 +133,7 @@ sudo sh e2e.sh ./disdockd      # end-to-end test, only on a throwaway Linux VM w
 
 Disdock est une application Windows native (WPF, sans Electron) qui se connecte en SSH à votre serveur Linux (instance AWS EC2, VPS…) pour y faire tourner vos bots Discord : démarrage/arrêt, console en direct, fichiers, configuration, supervision du serveur et journal d'activité. Les secrets restent sur votre machine, chiffrés pour votre compte Windows.
 
-> **État : développement initial.** Sur le serveur, Disdock dialogue avec **`disdockd`**, un petit agent open source en Go fourni dans ce dépôt (les serveurs équipés de [PufferPanel](https://www.pufferpanel.com/) restent pris en charge).
+Sur le serveur, Disdock dialogue avec **`disdockd`**, un petit agent open source en Go fourni dans ce dépôt (les serveurs équipés de [PufferPanel](https://www.pufferpanel.com/) restent pris en charge). L'interface est entièrement disponible en français et en anglais. La documentation détaillée (en anglais) est dans [docs/](docs/).
 
 ### Fonctionnalités (aujourd'hui)
 
@@ -178,6 +179,11 @@ cd app
 .\build.ps1
 .\test.ps1
 ```
+
+### Désinstaller
+
+- Application : supprimez son dossier, et `%LOCALAPPDATA%\Disdock` pour ses réglages.
+- Agent : `sudo sh install.sh --uninstall` garde les fichiers des bots et les réglages ; `--uninstall --purge` supprime tout, utilisateurs des bots compris.
 
 ### Licence
 

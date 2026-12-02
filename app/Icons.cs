@@ -26,10 +26,10 @@ namespace DockApp {
    {"sh","#3F8F2F"},{"bat","#3F8F2F"},{"ps1","#2563EB"},{"db","#6B46C1"},{"sqlite","#6B46C1"},{"sql","#6B46C1"},{"zip","#8D6E63"},{"gz","#8D6E63"},{"tar","#8D6E63"},
    {"png","#2BA36B"},{"jpg","#2BA36B"},{"jpeg","#2BA36B"},{"gif","#2BA36B"},{"svg","#2BA36B"},{"mp3","#DB2777"},{"wav","#DB2777"},{"lock","#64748B"},{"exe","#334155"}};
   static readonly Dictionary<string,string> Types=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
-   {"py","Script Python"},{"json","Fichier JSON"},{"txt","Document texte"},{"log","Journal"},{"md","Document Markdown"},{"env","Variables d’environnement"},
-   {"ini","Configuration"},{"cfg","Configuration"},{"toml","Configuration TOML"},{"yml","Configuration YAML"},{"yaml","Configuration YAML"},{"js","Script JavaScript"},
-   {"ts","Script TypeScript"},{"html","Page HTML"},{"css","Feuille de style"},{"sh","Script shell"},{"db","Base de données"},{"sqlite","Base de données"},{"sql","Script SQL"},
-   {"zip","Archive ZIP"},{"gz","Archive"},{"png","Image PNG"},{"jpg","Image JPEG"},{"jpeg","Image JPEG"},{"gif","Image GIF"},{"svg","Image SVG"},{"lock","Fichier de verrou"},{"pyc","Python compilé"}};
+   {"py",L.T("Script Python","Python script")},{"json",L.T("Fichier JSON","JSON file")},{"txt",L.T("Document texte","Text document")},{"log",L.T("Journal","Log")},{"md",L.T("Document Markdown","Markdown document")},{"env",L.T("Variables d’environnement","Environment variables")},
+   {"ini","Configuration"},{"cfg","Configuration"},{"toml",L.T("Configuration TOML","TOML configuration")},{"yml",L.T("Configuration YAML","YAML configuration")},{"yaml",L.T("Configuration YAML","YAML configuration")},{"js",L.T("Script JavaScript","JavaScript script")},
+   {"ts",L.T("Script TypeScript","TypeScript script")},{"html",L.T("Page HTML","HTML page")},{"css",L.T("Feuille de style","Stylesheet")},{"sh",L.T("Script shell","Shell script")},{"db",L.T("Base de données","Database")},{"sqlite",L.T("Base de données","Database")},{"sql",L.T("Script SQL","SQL script")},
+   {"zip",L.T("Archive ZIP","ZIP archive")},{"gz","Archive"},{"png",L.T("Image PNG","PNG image")},{"jpg",L.T("Image JPEG","JPEG image")},{"jpeg",L.T("Image JPEG","JPEG image")},{"gif",L.T("Image GIF","GIF image")},{"svg",L.T("Image SVG","SVG image")},{"lock",L.T("Fichier de verrou","Lock file")},{"pyc",L.T("Python compilé","Compiled Python")}};
 
   public static string Extension(string name){
    if(name.StartsWith(".")&&name.IndexOf('.',1)<0)return name.Substring(1); // .env, .gitignore
@@ -37,8 +37,8 @@ namespace DockApp {
   }
   public static Brush ColorOf(string name){string c;var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(Colors.TryGetValue(Extension(name),out c)?c:"#7D8A84"));b.Freeze();return b;}
   public static string TypeOf(string name,bool isFile){
-   if(!isFile)return "Dossier de fichiers";string ext=Extension(name),t;
-   return Types.TryGetValue(ext,out t)?t:ext!=""?"Fichier "+ext.ToUpperInvariant():"Fichier";
+   if(!isFile)return L.T("Dossier de fichiers","File folder");string ext=Extension(name),t;
+   return Types.TryGetValue(ext,out t)?t:ext!=""?L.T("Fichier ","File ")+ext.ToUpperInvariant():L.T("Fichier","File");
   }
 
   // Icône vectorielle (dossier ou fichier) à la taille demandée.

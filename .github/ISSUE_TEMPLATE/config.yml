@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting guide
+    url: https://github.com/fpvs60/disdock/blob/main/docs/troubleshooting.md
+    about: Common SSH, agent, bot and deployment problems and their fixes.

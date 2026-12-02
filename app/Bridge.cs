@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Threading;
 
 namespace DockApp {
- // Pont de commandes de Dock 2.5, repris à l'identique sans WebView2 : mêmes commandes, mêmes
+ // Pont de commandes entre l'interface et le contrôleur : mêmes commandes, mêmes
  // contrôles, même journalisation dans l'Activité. Les écrans WPF appellent Call(commande, données).
  public sealed class Bridge : IDisposable {
   public readonly DockController Controller;
@@ -44,7 +44,7 @@ namespace DockApp {
    await Task.WhenAll(Controller.Config.AutoConnect?Controller.Toggle():Task.FromResult(0),deployment.Preferences.CheckAtStartup?Safe(()=>deployment.Check()):Task.FromResult(0));
   }
 
-  // À la fermeture : installe une mise à jour prête si demandé (comme Dock 2.5).
+  // À la fermeture : installe une mise à jour prête si demandé.
   public void Closing(Window owner){
    if(!testing&&deployment.Ready&&(installNow||deployment.Preferences.InstallOnClose)){
     try{deployment.StartInstaller(installNow);}catch(Exception ex){MessageBox.Show(owner,ex.Message,"Disdock");}
@@ -57,7 +57,7 @@ namespace DockApp {
    object result=null;string target=Controller.Selected;var elapsed=Stopwatch.StartNew();
    string category=command=="command"||command=="clearConsole"||command=="consoleExport"?"console":command.StartsWith("backup")?"sauvegarde":command.StartsWith("botToken")?"sécurité":command=="action"?"processus":command=="fileOp"||command=="write"||command=="importApply"?"fichiers":"connexion";
    bool tracked=Array.IndexOf(new[]{"action","command","clearConsole","consoleExport","toggle","write","fileOp","importApply","botTokenCheck","botTokenSave","saveVariables","backupRestore"},command)>=0;
-   string title=command=="action"?"Processus : "+Json.Str(data,"action"):command=="fileOp"?"Fichiers : "+Json.Str(data,"operation"):command=="write"?"Enregistrement du fichier":command=="command"?"Envoi d’une commande (contenu non journalisé)":command=="botTokenCheck"?"Vérification du token":command=="botTokenSave"?"Enregistrement du token":command=="backupRestore"?"Restauration locale":command=="clearConsole"?"Affichage de console vidé":command=="toggle"?"Connexion SSH / API":command=="importApply"?"Import de fichiers":command=="saveVariables"?"Variables de lancement":command=="consoleExport"?"Export console":command;
+   string title=command=="action"?L.T("Processus : ","Processes: ")+Json.Str(data,"action"):command=="fileOp"?L.T("Fichiers : ","Files: ")+Json.Str(data,"operation"):command=="write"?L.T("Enregistrement du fichier","Saving the file"):command=="command"?L.T("Envoi d’une commande (contenu non journalisé)","Sending a command (content not logged)"):command=="botTokenCheck"?L.T("Vérification du token","Checking the token"):command=="botTokenSave"?L.T("Enregistrement du token","Saving the token"):command=="backupRestore"?L.T("Restauration locale","Local restore"):command=="clearConsole"?L.T("Affichage de console vidé","Console display cleared"):command=="toggle"?L.T("Connexion SSH / API","SSH / API connection"):command=="importApply"?L.T("Import de fichiers","File import"):command=="saveVariables"?L.T("Variables de lancement","Start variables"):command=="consoleExport"?L.T("Export console","Console export"):command;
    try{
     switch(command){
      case "monitorInit":result=hostMonitor.Snapshot();break;
@@ -65,7 +65,7 @@ namespace DockApp {
      case "deployInit":result=deployment.Snapshot();break;
      case "deploySave":deployment.Save(data);result=deployment.Snapshot();break;
      case "deployCheck":await deployment.Check();result=deployment.Snapshot();break;
-     case "deployInstall":if(Controller.FileBusy||Controller.ActionBusy)throw new Exception("Attendez la fin de l’opération sur le bot.");if(!deployment.Ready)throw new Exception("Aucune mise à jour prête.");installNow=true;RequestClose();return null;
+     case "deployInstall":if(Controller.FileBusy||Controller.ActionBusy)throw new Exception(L.T("Attendez la fin de l’opération sur le bot.","Wait for the operation on the bot to finish."));if(!deployment.Ready)throw new Exception(L.T("Aucune mise à jour prête.","No update ready."));installNow=true;RequestClose();return null;
      case "deployOpen":deployment.Preferences.Validate();Process.Start(new ProcessStartInfo("https://github.com/"+deployment.Preferences.Repository+"/releases"){UseShellExecute=true});break;
      case "init":result=Controller.Snapshot();break;
      case "toggle":await Controller.Toggle();break;
@@ -91,7 +91,7 @@ namespace DockApp {
      case "importApply":result=await Controller.ApplyImport(Json.Str(data,"ticket"),Json.Get(data,"choices"),Json.Str(data,"bot"));break;
      case "download":await Controller.Download(Json.Str(data,"path"),Owner());break;
      case "fileOp":await Controller.FileOperation(Json.Str(data,"operation"),Json.Array(Json.Get(data,"paths")).Select(x=>Convert.ToString(x)),Json.Str(data,"destination"),Json.Str(data,"name"),Json.Str(data,"bot"),Json.Bool(data,"confirmed"));break;
-     case "copyPath":{string clipboard=Json.Str(data,"path");if(clipboard.Length>4000)throw new Exception("Chemin trop long.");Clipboard.SetText(clipboard);break;}
+     case "copyPath":{string clipboard=Json.Str(data,"path");if(clipboard.Length>4000)throw new Exception(L.T("Chemin trop long.","Path too long."));Clipboard.SetText(clipboard);break;}
      case "activityExport":Controller.ExportActivity(Owner());break;
      case "consoleExport":result=await Controller.ExportConsole(Json.Str(data,"bot"),Owner());break;
      case "backupList":result=Controller.Backups(Json.Str(data,"bot"));break;
@@ -105,13 +105,13 @@ namespace DockApp {
      case "settings":Controller.SaveSettings(data);break;
      case "language":Controller.SaveLanguage(Json.Str(data,"language"));break;
      case "guideDone":Controller.MarkGuideDone();break;
-     default:throw new Exception("Commande inconnue.");
+     default:throw new Exception(L.T("Commande inconnue.","Unknown command."));
     }
     if(tracked&&command!="write"&&command!="importApply")Controller.Record(category,command=="toggle"&&Controller.Error!=""?"error":"success",target,title,command=="toggle"?Controller.Error:command=="botTokenCheck"?Json.Str(Plain(result),"name")+" · ID "+Json.Str(Plain(result),"id"):"",elapsed.ElapsedMilliseconds);
     return Plain(result);
    }catch(Exception ex){
-    if(tracked)Controller.Record(category,"error",target,title,ex is OperationCanceledException?"Action annulée.":ex.Message,elapsed.ElapsedMilliseconds);
-    if(ex is OperationCanceledException)throw new OperationCanceledException("Action annulée.");
+    if(tracked)Controller.Record(category,"error",target,title,ex is OperationCanceledException?L.T("Action annulée.","Action cancelled."):ex.Message,elapsed.ElapsedMilliseconds);
+    if(ex is OperationCanceledException)throw new OperationCanceledException(L.T("Action annulée.","Action cancelled."));
     throw;
    }
   }

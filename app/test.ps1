@@ -23,10 +23,15 @@ Invoke-Suite 'Updates' 'DockApp.UpdateTests' @('Core.cs','Updates.cs','UpdateTes
 Invoke-Suite 'Features' 'DockApp.FeatureTests' @('Core.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','HostMonitor.cs','Updates.cs','TokenTests.cs','FeatureTests.cs') $io
 Invoke-Suite 'Operations' 'DockApp.OperationsTests' @('Core.cs','Setup.cs','Controller.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','Tests.cs','TokenTests.cs','OperationsTests.cs','FeatureTests.cs','HostMonitor.cs','Updates.cs') ($io+'/r:System.Windows.Forms.dll')
 if($SkipUi){Write-Output 'UI verification skipped.';return}
-$dockResults=Join-Path $dockChecks 'ui-results.json'
-$dockProcess=Start-Process -FilePath $dockExe -ArgumentList @('--self-test',('"'+$dockResults+'"')) -WindowStyle Hidden -PassThru
-if(-not $dockProcess.WaitForExit(120000)){$dockProcess.Kill();throw 'UI test timeout'}
-if($dockProcess.ExitCode -ne 0){throw ('UI test process failed: '+(Get-Content -Raw $dockResults))}
-$dockData=Get-Content -Raw -LiteralPath $dockResults | ConvertFrom-Json
-foreach($dockSize in $dockData){if(-not $dockSize.result.ok){throw ('UI checks failed at '+$dockSize.width+' : '+($dockSize.result.errors -join ' | '))}}
-Write-Output 'PASS: WPF UI (13 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in checks\.'
+# Interface: every screen in French then in English (English labels are often longer).
+foreach($lang in 'fr','en'){
+ $dir=if($lang -eq 'fr'){$dockChecks}else{Join-Path $dockChecks 'en'}
+ New-Item -ItemType Directory -Force -Path $dir | Out-Null
+ $dockResults=Join-Path $dir 'ui-results.json'
+ $dockProcess=Start-Process -FilePath $dockExe -ArgumentList @('--self-test',('"'+$dockResults+'"'),$lang) -WindowStyle Hidden -PassThru
+ if(-not $dockProcess.WaitForExit(180000)){$dockProcess.Kill();throw "UI test timeout ($lang)"}
+ if($dockProcess.ExitCode -ne 0){throw ("UI test process failed ($lang): "+(Get-Content -Raw $dockResults))}
+ $dockData=Get-Content -Raw -LiteralPath $dockResults | ConvertFrom-Json
+ foreach($dockSize in $dockData){if(-not $dockSize.result.ok){throw ("UI checks failed ($lang) at "+$dockSize.width+' : '+($dockSize.result.errors -join ' | '))}}
+ Write-Output "PASS: WPF UI ($lang, 13 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in $dir."
+}

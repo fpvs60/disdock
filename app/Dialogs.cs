@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 
 namespace DockApp {
- // Fenêtres modales au style de Dock.
+ // Fenêtres modales au style de Disdock.
  static class Dialogs {
   static Window Frame(Window owner,string title,double width,UIElement body){
    var w=new Window{Owner=owner,Title=title,Width=width,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Background=Ui.B("Panel"),FontFamily=Ui.Sans,Foreground=Ui.B("Text")};
@@ -25,8 +25,8 @@ namespace DockApp {
    body.Children.Add(Ui.T(title,17,"Text",true));
    var t=Ui.T(text,13,"Secondary");t.Margin=new Thickness(0,10,0,16);body.Children.Add(t);
    if(promptLabel!=null){input=Ui.Input();var f=Ui.Field(promptLabel,input);((FrameworkElement)f).Margin=new Thickness(0,0,0,16);body.Children.Add(f);}
-   var cancel=new Button{Content="Annuler",Style=Ui.S("DkButton"),IsCancel=true,IsDefault=danger!=null,Margin=new Thickness(0,0,8,0)};
-   var ok=new Button{Content=danger??"Confirmer",Style=Ui.S(danger!=null?"DkDanger":"DkPrimary"),IsDefault=danger==null};
+   var cancel=new Button{Content=L.T("Annuler","Cancel"),Style=Ui.S("DkButton"),IsCancel=true,IsDefault=danger!=null,Margin=new Thickness(0,0,8,0)};
+   var ok=new Button{Content=danger??L.T("Confirmer","Confirm"),Style=Ui.S(danger!=null?"DkDanger":"DkPrimary"),IsDefault=danger==null};
    ok.Click+=(o,e)=>{result=input!=null?input.Text.Trim():"";w.DialogResult=true;};
    var row=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};row.Children.Add(cancel);row.Children.Add(ok);body.Children.Add(row);
    w=Frame(owner,title,440,body);
@@ -42,20 +42,20 @@ namespace DockApp {
   public static void Editor(Window owner,string path,string text,Func<string,Task> save){
    string initial=text;bool saving=false;
    var box=new TextBox{Text=text,AcceptsReturn=true,AcceptsTab=false,FontFamily=Ui.Mono,FontSize=13,TextWrapping=TextWrapping.NoWrap,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Ui.Hex("#FBFCFA"),BorderBrush=Ui.B("Line"),Padding=new Thickness(12),Height=480};
-   var state=Ui.Small("Texte UTF-8 · modification sur le serveur");
+   var state=Ui.Small(L.T("Texte UTF-8 · modification sur le serveur","UTF-8 text · editing on the server"));
    var w=new Window{Owner=owner,Title=path,Width=1000,Height=660,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Background=Ui.B("Panel"),FontFamily=Ui.Sans};
    Func<Task> doSave=async()=>{
     if(saving)return;saving=true;box.IsReadOnly=true;
-    try{await save(box.Text);initial=box.Text;state.Text="Enregistré à "+DateTime.Now.ToString("HH:mm:ss");}
+    try{await save(box.Text);initial=box.Text;state.Text=L.T("Enregistré à ","Saved at ")+DateTime.Now.ToString("HH:mm:ss");}
     finally{saving=false;box.IsReadOnly=false;}
    };
    box.PreviewKeyDown+=(o,e)=>{
     if(e.Key==Key.Tab&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;int at=box.CaretIndex;box.SelectedText="    ";box.CaretIndex=at+4;box.SelectionLength=0;}
     if(e.Key==Key.S&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Ui.Run(doSave);}
    };
-   var close=new Button{Content="Fermer",Style=Ui.S("DkButton")};close.Click+=(o,e)=>w.Close();
-   var saveBtn=Ui.Btn("Enregistrer sur le serveur",doSave,"DkPrimary");
-   w.Closing+=(o,e)=>{if(box.Text!=initial&&MessageBox.Show(w,"Fermer sans enregistrer ?","Disdock",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)e.Cancel=true;};
+   var close=new Button{Content=L.T("Fermer","Close"),Style=Ui.S("DkButton")};close.Click+=(o,e)=>w.Close();
+   var saveBtn=Ui.Btn(L.T("Enregistrer sur le serveur","Save on the server"),doSave,"DkPrimary");
+   w.Closing+=(o,e)=>{if(box.Text!=initial&&MessageBox.Show(w,L.T("Fermer sans enregistrer ?","Close without saving?"),"Disdock",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)e.Cancel=true;};
    var head=new DockPanel{Margin=new Thickness(0,0,0,14)};var title=Ui.T(path,16,"Text",true,false);head.Children.Add(close);DockPanel.SetDock(close,Dock.Right);head.Children.Add(title);
    var foot=new DockPanel{Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(saveBtn,Dock.Right);foot.Children.Add(saveBtn);foot.Children.Add(state);
    var root=new DockPanel();DockPanel.SetDock(head,Dock.Top);DockPanel.SetDock(foot,Dock.Bottom);root.Children.Add(head);root.Children.Add(foot);box.Height=double.NaN;root.Children.Add(box);
@@ -115,19 +115,19 @@ namespace DockApp {
    foreach(var f in fields){
     string kind=Json.Str(f,"kind");FrameworkElement control;
     if(kind=="bool")control=new CheckBox{IsChecked=Json.Bool(f,"value"),Content=Json.Str(f,"label")};
-    else if(Json.Bool(f,"secret"))control=new PasswordBox{Style=Ui.S("DkPassword"),ToolTip="Laisser vide pour conserver la valeur actuelle"};
+    else if(Json.Bool(f,"secret"))control=new PasswordBox{Style=Ui.S("DkPassword"),ToolTip=L.T("Laisser vide pour conserver la valeur actuelle","Leave empty to keep the current value")};
     else control=Ui.Input(Json.Get(f,"value")==null?"":Json.Str(f,"value"));
     var cell=kind=="bool"?control:Ui.Field(Json.Str(f,"label"),control);cell.Width=330;cell.Margin=new Thickness(0,0,16,14);
     form.Children.Add(cell);inputs.Add(new KeyValuePair<object,FrameworkElement>(f,control));
    }
    Dictionary<string,object> result=null;Window w=null;
    var body=new StackPanel();
-   body.Children.Add(Ui.T("Variables de lancement",17,"Text",true));
-   var note=Ui.Small("Les changements s’appliqueront au prochain démarrage. Un champ sensible laissé vide conserve sa valeur.");note.Margin=new Thickness(0,8,0,16);body.Children.Add(note);
-   if(!inputs.Any())body.Children.Add(Ui.T("Aucune variable éditable dans ce modèle.",13,"Secondary"));
+   body.Children.Add(Ui.T(L.T("Variables de lancement","Start variables"),17,"Text",true));
+   var note=Ui.Small(L.T("Les changements s’appliqueront au prochain démarrage. Un champ sensible laissé vide conserve sa valeur.","Changes apply at the next start. A sensitive field left empty keeps its value."));note.Margin=new Thickness(0,8,0,16);body.Children.Add(note);
+   if(!inputs.Any())body.Children.Add(Ui.T(L.T("Aucune variable éditable dans ce modèle.","No editable variable in this template."),13,"Secondary"));
    body.Children.Add(new ScrollViewer{Content=form,MaxHeight=460,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-   var cancel=new Button{Content="Fermer",Style=Ui.S("DkButton"),IsCancel=true,Margin=new Thickness(0,0,8,0)};
-   var ok=new Button{Content="Enregistrer",Style=Ui.S("DkPrimary"),IsEnabled=inputs.Any()};
+   var cancel=new Button{Content=L.T("Fermer","Close"),Style=Ui.S("DkButton"),IsCancel=true,Margin=new Thickness(0,0,8,0)};
+   var ok=new Button{Content=L.T("Enregistrer","Save"),Style=Ui.S("DkPrimary"),IsEnabled=inputs.Any()};
    ok.Click+=(o,e)=>{
     result=new Dictionary<string,object>();
     foreach(var kv in inputs){
@@ -140,7 +140,7 @@ namespace DockApp {
     w.DialogResult=true;
    };
    var row=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,8,0,0)};row.Children.Add(cancel);row.Children.Add(ok);body.Children.Add(row);
-   w=Frame(owner,"Variables de lancement",740,body);
+   w=Frame(owner,L.T("Variables de lancement","Start variables"),740,body);
    return w.ShowDialog()==true?result:null;
   }
  }

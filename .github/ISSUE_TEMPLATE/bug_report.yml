@@ -1,0 +1,33 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problem? Do not open an issue: use *Security → Report a vulnerability*."
+  - type: input
+    id: version
+    attributes:
+      label: Disdock version
+      description: Bottom of the left menu in the app; `disdockd version` on the server.
+      placeholder: "app 1.0.0 · agent v1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      placeholder: "Ubuntu 24.04 on EC2 t3.small (x86_64)"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "Console of the bot, or `journalctl -u disdockd -n 100` on the server. Remove tokens and secrets."
+      render: text

@@ -20,7 +20,8 @@ namespace DockApp {
    try{Ui.LoadTheme();app.Resources.MergedDictionaries.Add(Ui.Theme);}
    catch(Exception ex){MessageBox.Show("Theme not found: "+ex.Message,"Disdock");return 1;}
    app.DispatcherUnhandledException+=(o,e)=>{e.Handled=true;Ui.OnError(e.Exception.Message);};
-   if(args.Length==2&&args[0]=="--self-test"){L.Init("fr");return SelfTest.Run(app,Path.GetFullPath(args[1]));}
+   // --self-test <résultats> [fr|en] : l'outil de mise à jour l'utilise avec deux arguments (français).
+   if((args.Length==2||args.Length==3)&&args[0]=="--self-test"){L.Init(args.Length==3?args[2]:"fr");return SelfTest.Run(app,Path.GetFullPath(args[1]));}
    if(args.Length==2&&args[0]=="--updated")UpdateAckPath=args[1];
    bool fresh;
    using(var mutex=new Mutex(true,"Local\\Disdock-"+Environment.UserName,out fresh)){

@@ -6,6 +6,8 @@
 #   sudo sh install.sh --version v0.2.0
 #   sudo sh install.sh --binary ./disdockd   # local build, no download
 #   sudo sh install.sh --runtimes git,node,python,go,rust   # also install bot languages (apt or dnf)
+#   sudo sh install.sh --uninstall           # remove the agent and bot services, keep bot files and settings
+#   sudo sh install.sh --uninstall --purge   # also delete bot files, bot users and the agent settings
 #
 # On first install it prints DISDOCK_CLIENT_ID / DISDOCK_CLIENT_SECRET: paste them in Disdock → Settings.
 set -eu
@@ -15,6 +17,8 @@ VERSION="latest"
 BINARY=""
 LISTEN="127.0.0.1:7745"
 RUNTIMES=""
+UNINSTALL=""
+PURGE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -22,7 +26,9 @@ while [ $# -gt 0 ]; do
     --binary) BINARY="$2"; shift 2 ;;
     --listen) LISTEN="$2"; shift 2 ;;
     --runtimes) RUNTIMES="$2"; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    --uninstall) UNINSTALL=1; shift ;;
+    --purge) PURGE=1; shift ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -32,6 +38,32 @@ fail() { echo "disdockd install: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || fail "run it with sudo"
 command -v systemctl >/dev/null 2>&1 || fail "systemd is required"
 command -v useradd >/dev/null 2>&1 || fail "useradd is required"
+[ -z "$PURGE" ] || [ -n "$UNINSTALL" ] || fail "--purge only goes with --uninstall"
+
+if [ -n "$UNINSTALL" ]; then
+  echo "Stopping the agent and the bots…"
+  systemctl disable --now disdockd >/dev/null 2>&1 || true
+  for unit in /etc/systemd/system/disdock-bot-*.service; do
+    [ -e "$unit" ] || continue
+    name="$(basename "$unit")"
+    systemctl disable --now "$name" >/dev/null 2>&1 || true
+    rm -f "$unit"
+  done
+  rm -f /etc/systemd/system/disdockd.service /usr/local/bin/disdockd
+  systemctl daemon-reload
+  if [ -n "$PURGE" ]; then
+    for dir in /var/lib/disdock/bots/*/; do
+      [ -d "$dir" ] || continue
+      user="dd-$(basename "$dir")"
+      id "$user" >/dev/null 2>&1 && userdel "$user" >/dev/null 2>&1 || true
+    done
+    rm -rf /var/lib/disdock /etc/disdock
+    echo "disdockd removed, with all bot files, bot users and settings."
+  else
+    echo "disdockd removed. Bot files are kept in /var/lib/disdock and settings in /etc/disdock (delete them with --uninstall --purge)."
+  fi
+  exit 0
+fi
 
 # Languages for the bot templates, from the distribution packages.
 if [ -n "$RUNTIMES" ]; then

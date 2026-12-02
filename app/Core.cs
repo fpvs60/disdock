@@ -45,7 +45,7 @@ namespace DockApp {
   public static Settings Load() {
    if(!File.Exists(ConfigPath)) return new Settings();
    try { return new JavaScriptSerializer().Deserialize<Settings>(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(ConfigPath),null,DataProtectionScope.CurrentUser)))??new Settings(); }
-   catch { LoadWarning="Les réglages sauvegardés ne peuvent pas être lus. Renseignez-les à nouveau."; return new Settings(); }
+   catch { LoadWarning=L.T("Les réglages sauvegardés ne peuvent pas être lus. Renseignez-les à nouveau.","The saved settings cannot be read. Enter them again."); return new Settings(); }
   }
   public void Save() {
    Directory.CreateDirectory(Folder);
@@ -57,9 +57,9 @@ namespace DockApp {
   public Settings Clone() { return new JavaScriptSerializer().Deserialize<Settings>(Json.Encode(this)); }
   public void Validate() {
    Host=Host.Trim(); User=User.Trim(); KeyPath=KeyPath.Trim();
-   if(Host.Length>253 || !Regex.IsMatch(Host,@"^[a-zA-Z0-9][a-zA-Z0-9.\-]*$")) throw new Exception("Adresse du serveur invalide. Utilisez une IPv4 ou un nom DNS, sans http://.");
-   if(!Regex.IsMatch(User,@"^[a-zA-Z_][a-zA-Z0-9_\-]{0,63}$")) throw new Exception("Utilisateur SSH invalide.");
-   if(SshPort<1||SshPort>65535||RemotePort<1||RemotePort>65535) throw new Exception("Les ports doivent être compris entre 1 et 65535.");
+   if(Host.Length>253 || !Regex.IsMatch(Host,@"^[a-zA-Z0-9][a-zA-Z0-9.\-]*$")) throw new Exception(L.T("Adresse du serveur invalide. Utilisez une IPv4 ou un nom DNS, sans http://.","Invalid server address. Use an IPv4 address or a DNS name, without http://."));
+   if(!Regex.IsMatch(User,@"^[a-zA-Z_][a-zA-Z0-9_\-]{0,63}$")) throw new Exception(L.T("Utilisateur SSH invalide.","Invalid SSH user."));
+   if(SshPort<1||SshPort>65535||RemotePort<1||RemotePort>65535) throw new Exception(L.T("Les ports doivent être compris entre 1 et 65535.","Ports must be between 1 and 65535."));
    if(KeyPath.IndexOf('"')>=0 || KeyPath.IndexOf('\n')>=0 || !Path.IsPathRooted(KeyPath) || !File.Exists(KeyPath)) throw new Exception("La clé .pem est introuvable. Sélectionnez son fichier dans Réglages.");
   }
  }
@@ -79,7 +79,7 @@ namespace DockApp {
   public async Task Start(Settings s,CancellationToken cancel) {
    s.Validate();
    string ssh=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"System32","OpenSSH","ssh.exe");
-   if(!File.Exists(ssh)) throw new Exception("Le client OpenSSH Windows est absent. Installez « Client OpenSSH » dans les fonctionnalités facultatives Windows.");
+   if(!File.Exists(ssh)) throw new Exception(L.T("Le client OpenSSH Windows est absent. Installez « Client OpenSSH » dans les fonctionnalités facultatives Windows.","The Windows OpenSSH client is missing. Install “OpenSSH Client” in Windows optional features."));
    var listener=new TcpListener(IPAddress.Loopback,0); listener.Start(); Port=((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
    var info=new ProcessStartInfo(ssh,Arguments(s,Port)) { UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardError=true,RedirectStandardOutput=true,RedirectStandardInput=true };
    process=new Process {StartInfo=info};
@@ -87,7 +87,7 @@ namespace DockApp {
    try {
     job=Native.CreateKillJob();
     process.Start();
-    if(!Native.AssignProcessToJobObject(job,process.Handle)) throw new Exception("Windows n’a pas pu superviser le tunnel SSH. Relancez Disdock hors d’un environnement restreint.");
+    if(!Native.AssignProcessToJobObject(job,process.Handle)) throw new Exception(L.T("Windows n’a pas pu superviser le tunnel SSH. Relancez Disdock hors d’un environnement restreint.","Windows could not supervise the SSH tunnel. Start Disdock outside a restricted environment."));
     process.BeginErrorReadLine(); process.BeginOutputReadLine();
     using(var probe=new HttpClient(new HttpClientHandler {UseProxy=false,AllowAutoRedirect=false}) {Timeout=TimeSpan.FromSeconds(2)}) {
      for(int i=0;i<50;i++) {
@@ -110,10 +110,10 @@ namespace DockApp {
    return FriendlySshError(e);
   }
   internal static string FriendlySshError(string e) {
-   if(e.IndexOf("connect to host",StringComparison.OrdinalIgnoreCase)>=0&&e.IndexOf("Permission denied",StringComparison.OrdinalIgnoreCase)>=0)return "Windows ou l’environnement d’exécution bloque la connexion sortante SSH au serveur. Vérifiez les autorisations réseau et la règle SSH AWS. La clé n’a pas encore été authentifiée.\n\n"+e;
-   if(e.IndexOf("Host key verification failed",StringComparison.OrdinalIgnoreCase)>=0 || e.Contains("REMOTE HOST IDENTIFICATION")) return "L’identité SSH du serveur n’est pas reconnue ou a changé. Vérifiez-la par une connexion SSH manuelle. Dock ne contourne pas cette vérification.";
-   if(e.Contains("Permission denied")||e.Contains("bad permissions")||e.Contains("UNPROTECTED")) return "SSH refuse la clé. Vérifiez son chemin, ses permissions Windows et l’utilisateur SSH.\n\n"+e;
-   return "Connexion SSH impossible. Vérifiez l’IP, le serveur allumé et la règle SSH « Mon adresse IP » dans AWS.\n\n"+e;
+   if(e.IndexOf("connect to host",StringComparison.OrdinalIgnoreCase)>=0&&e.IndexOf("Permission denied",StringComparison.OrdinalIgnoreCase)>=0)return L.T("Windows ou l’environnement d’exécution bloque la connexion sortante SSH au serveur. Vérifiez les autorisations réseau et la règle SSH AWS. La clé n’a pas encore été authentifiée.\n\n","Windows or the runtime environment blocks the outgoing SSH connection to the server. Check network permissions and the SSH rule of the server. The key was not authenticated yet.\n\n")+e;
+   if(e.IndexOf("Host key verification failed",StringComparison.OrdinalIgnoreCase)>=0 || e.Contains("REMOTE HOST IDENTIFICATION")) return L.T("L’identité SSH du serveur n’est pas reconnue ou a changé. Vérifiez-la par une connexion SSH manuelle ou le guide d’installation. Disdock ne contourne pas cette vérification.","The server SSH identity is unknown or changed. Check it with a manual SSH connection or the setup guide. Disdock does not bypass this check.");
+   if(e.Contains("Permission denied")||e.Contains("bad permissions")||e.Contains("UNPROTECTED")) return L.T("SSH refuse la clé. Vérifiez son chemin, ses permissions Windows et l’utilisateur SSH.\n\n","SSH refuses the key. Check its path, its Windows permissions and the SSH user.\n\n")+e;
+   return L.T("Connexion SSH impossible. Vérifiez l’IP, le serveur allumé et la règle SSH « Mon adresse IP » dans AWS.\n\n","SSH connection failed. Check the IP, that the server is on, and the SSH rule “My IP” of its security group.\n\n")+e;
   }
   public void Dispose() {
    if(job!=IntPtr.Zero) {Native.CloseHandle(job);job=IntPtr.Zero;}
@@ -129,14 +129,14 @@ namespace DockApp {
   [DllImport("kernel32.dll")] internal static extern bool AssignProcessToJobObject(IntPtr job,IntPtr process);
   [DllImport("kernel32.dll")] internal static extern bool CloseHandle(IntPtr handle);
   internal static IntPtr CreateKillJob() {
-   var handle=CreateJobObject(IntPtr.Zero,null);if(handle==IntPtr.Zero)throw new Exception("Impossible de créer le superviseur SSH.");
+   var handle=CreateJobObject(IntPtr.Zero,null);if(handle==IntPtr.Zero)throw new Exception(L.T("Impossible de créer le superviseur SSH.","Cannot create the SSH supervisor."));
    var ext=new Extended();ext.Basic.LimitFlags=0x2000;int n=Marshal.SizeOf(ext);IntPtr ptr=Marshal.AllocHGlobal(n);
-   try {Marshal.StructureToPtr(ext,ptr,false);if(!SetInformationJobObject(handle,9,ptr,(uint)n)){CloseHandle(handle);throw new Exception("Impossible de protéger la fermeture du tunnel.");}return handle;}finally{Marshal.FreeHGlobal(ptr);}
+   try {Marshal.StructureToPtr(ext,ptr,false);if(!SetInformationJobObject(handle,9,ptr,(uint)n)){CloseHandle(handle);throw new Exception(L.T("Impossible de protéger la fermeture du tunnel.","Cannot protect the tunnel shutdown."));}return handle;}finally{Marshal.FreeHGlobal(ptr);}
   }
  }
  public sealed class Bot {
   public string Id,Name; public bool? Running; public bool Installing;public double? Memory,Cpu;
-  public string State {get {return Installing?"Installation":(!Running.HasValue?"Inconnu":(Running.Value?"En cours":"Arrêté"));}}
+  public string State {get {return Installing?L.T("Installation","Installing"):(!Running.HasValue?L.T("Inconnu","Unknown"):(Running.Value?L.T("En cours","Running"):L.T("Arrêté","Stopped")));}}
  }
  public sealed class Api : IDisposable {
   readonly HttpClient http; readonly Settings settings; readonly SemaphoreSlim authLock=new SemaphoreSlim(1,1);string token="";DateTime expiry=DateTime.MinValue;
@@ -176,13 +176,13 @@ namespace DockApp {
      }
     }
    }
-   throw new Exception("La session API a expiré.");
+   throw new Exception(L.T("La session API a expiré.","The API session expired."));
   }
   public async Task<object> Get(string path) {return Json.Decode(Encoding.UTF8.GetString(await Request("GET",path)));}
   public static string Root(string id) {return "/api/servers/"+Uri.EscapeDataString(id);}
   public static string FilePath(string path) {
    path=(path??"").Replace('\\','/').Trim('/');
-   if(path.Split('/').Any(x=>x==".."||x=="."||x.IndexOf('\0')>=0||x.IndexOf(':')>=0))throw new Exception("Chemin de fichier invalide.");
+   if(path.Split('/').Any(x=>x==".."||x=="."||x.IndexOf('\0')>=0||x.IndexOf(':')>=0))throw new Exception(L.T("Chemin de fichier invalide.","Invalid file path."));
    return string.Join("/",path.Split('/').Select(Uri.EscapeDataString));
   }
   public async Task<List<Bot>> Bots() {
@@ -212,11 +212,11 @@ namespace DockApp {
    text=Regex.Replace(text,@"[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{20,}","[jeton masqué]");
    return Regex.Replace(text,@"(?im)((?:token|secret|password|authorization)\s*[:=]\s*)[^\r\n]+","$1[masqué]");
   }
-  public static string Utf8(byte[] bytes) {if(bytes.Length>2*1024*1024||bytes.Contains((byte)0))throw new Exception("Éditeur limité aux fichiers texte UTF-8 de 2 Mo. Utilisez Télécharger pour les autres fichiers.");return new UTF8Encoding(false,true).GetString(bytes);}
+  public static string Utf8(byte[] bytes) {if(bytes.Length>2*1024*1024||bytes.Contains((byte)0))throw new Exception(L.T("Éditeur limité aux fichiers texte UTF-8 de 2 Mo. Utilisez Télécharger pour les autres fichiers.","The editor is limited to UTF-8 text files of 2 MB. Use Download for other files."));return new UTF8Encoding(false,true).GetString(bytes);}
   public static string ConsoleLogs(object data) {
    object raw=Json.Get(data,"logs");
    if(raw==null)return "";
-   if(raw is string){try{return Encoding.UTF8.GetString(Convert.FromBase64String((string)raw));}catch(FormatException){throw new Exception("Format des logs PufferPanel inattendu.");}}
+   if(raw is string){try{return Encoding.UTF8.GetString(Convert.FromBase64String((string)raw));}catch(FormatException){throw new Exception(L.T("Format des logs PufferPanel inattendu.","Unexpected PufferPanel log format."));}}
    return string.Join("\n",Json.Array(raw).Select(x=>Convert.ToString(x)));
   }
   public static string Hash(byte[] b){using(var h=SHA256.Create())return Convert.ToBase64String(h.ComputeHash(b));}
