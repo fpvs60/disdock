@@ -6,7 +6,7 @@
 |---|---|
 | *Windows lets other accounts read the .pem key* / `UNPROTECTED PRIVATE KEY FILE` | Use **Fix key permissions** in the setup guide, or run `icacls key.pem /inheritance:r /grant:r "%USERNAME%:R"`. |
 | *The server refuses the key* / `Permission denied (publickey)` | Wrong user (`ubuntu` on Ubuntu, `admin` on Debian, `ec2-user` on Amazon Linux) or a key from another instance. |
-| *Cannot connect* / timeout | Instance stopped, wrong IP, or the security group does not allow SSH from your current IP. Home IPs change: update the "My IP" rule. Without an Elastic IP, the public IP changes after a stop/start. |
+| *Cannot connect* / timeout / *Your current public IP address is …* | Instance stopped, wrong IP, or the security group does not allow SSH from your current IP. Home IPs change: the setup guide shows your current IP; in [Security groups](https://us-east-1.console.aws.amazon.com/ec2/home?region=us-east-1#SecurityGroups:) edit the SSH inbound rule to "My IP". Without an Elastic IP, the server IP changes after a stop/start. Full walkthrough: [AWS server guide](aws-ec2-guide.md). |
 | *The server identity changed* | You recreated the instance at the same address: remove its old line from `%USERPROFILE%\.ssh\known_hosts`, then connect again. If you did not recreate it, stop and investigate. |
 | *The tunnel is open, but the agent does not answer* | `sudo systemctl status disdockd` on the server; check the agent port in Settings (7745 by default). |
 | *Authentication refused by the agent* | The id/secret in Settings do not match an access on the server. Create one: `sudo disdockd client add -name "My PC" && sudo systemctl restart disdockd`, or run the setup guide again. |

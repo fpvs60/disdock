@@ -8,7 +8,7 @@ Disdock is a native Windows app (WPF, no Electron) that connects to your own Lin
 
 On the server, Disdock talks to **`disdockd`**, a small open-source Go agent from this repository (servers running [PufferPanel](https://www.pufferpanel.com/) still work too).
 
-**Documentation:** [architecture](docs/architecture.md) · [agent API](docs/agent-api.md) · [GitHub deployment](docs/github-deploy.md) · [troubleshooting](docs/troubleshooting.md) · [contributing](CONTRIBUTING.md) · [security](SECURITY.md) · [changelog](CHANGELOG.md)
+**Documentation:** [AWS server guide for beginners](docs/aws-ec2-guide.md) · [architecture](docs/architecture.md) · [agent API](docs/agent-api.md) · [GitHub deployment](docs/github-deploy.md) · [troubleshooting](docs/troubleshooting.md) · [contributing](CONTRIBUTING.md) · [security](SECURITY.md) · [changelog](CHANGELOG.md)
 
 ## Features
 
@@ -41,7 +41,7 @@ On the server, Disdock talks to **`disdockd`**, a small open-source Go agent fro
 
 On first launch, the **setup guide** walks you through it:
 
-1. **Server**: use a Linux server you already have, or follow the step-by-step guide to create an AWS EC2 instance (Ubuntu 24.04, `.pem` key, SSH open to your IP only).
+1. **Server**: use a Linux server you already have, or follow the 10-step beginner walkthrough that creates an AWS EC2 instance in North Virginia (us-east-1): account and MFA, budget alert, Ubuntu 24.04, `.pem` key, SSH open to your IP only, Elastic IP. Each button opens the right AWS console page. Also available as a [written guide](docs/aws-ec2-guide.md).
 2. **SSH connection**: address, user and `.pem` key. On the first connection Disdock shows the server fingerprint so you can compare it with the EC2 system log before trusting it, and can fix the Windows permissions of the key file if SSH refuses it.
 3. **Agent**: one click installs `disdockd` over SSH, optionally with Git, Node.js, Python, Go and Rust from the server packages, and saves the agent credentials in Disdock (the secret is never displayed).
 4. **First bot**: connect, pick a template, paste the token, start.
@@ -151,7 +151,7 @@ Sur le serveur, Disdock dialogue avec **`disdockd`**, un petit agent open source
 
 1. Téléchargez `Disdock-Windows-x64.zip` depuis la [dernière publication](https://github.com/fpvs60/disdock/releases/latest).
 2. Décompressez-le (par exemple dans `%LOCALAPPDATA%\Programs\Disdock`) et lancez `Disdock.exe`.
-3. Au premier lancement, le **guide d'installation** vous accompagne : choix ou création du serveur (instance AWS EC2 pas à pas), connexion SSH avec vérification de l'empreinte du serveur, installation de l'agent et des langages en un clic, puis premier bot. Il reste accessible depuis **Réglages**.
+3. Au premier lancement, le **guide d'installation** vous accompagne : choix ou création du serveur (instance AWS EC2 en Virginie du Nord, pas à pas pour débutant, aussi en [guide écrit](docs/fr/guide-aws-ec2.md)), connexion SSH avec vérification de l'empreinte du serveur, installation de l'agent et des langages en un clic, puis premier bot. Il reste accessible depuis **Réglages**.
 
 ### Agent serveur : disdockd
 

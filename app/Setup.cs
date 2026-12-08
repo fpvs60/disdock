@@ -170,3 +170,55 @@ namespace DockApp {
   }
  }
 }
+namespace DockApp {
+ // Clé .pem téléchargée depuis AWS : retrouvée automatiquement, puis rangée à l'abri avec les
+ // permissions qu'exige OpenSSH (lisible par ce compte Windows seulement).
+ public static class KeyFiles {
+  public static string Downloads{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads");}}
+  public static string SafeFolder{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".ssh","disdock");}}
+
+  // Une clé privée OpenSSH ou PEM, pas un autre fichier renommé en .pem.
+  public static bool LooksLikePrivateKey(string path){
+   try{var info=new FileInfo(path);if(!info.Exists||info.Length<100||info.Length>32*1024)return false;
+    string head=File.ReadAllText(path);return Regex.IsMatch(head,@"-----BEGIN (OPENSSH |RSA |EC )?PRIVATE KEY-----");}
+   catch{return false;}
+  }
+  // Clés .pem récentes d'un dossier, la plus récente d'abord.
+  public static List<string> Recent(string folder,TimeSpan maxAge,DateTime now){
+   if(!Directory.Exists(folder))return new List<string>();
+   return new DirectoryInfo(folder).GetFiles("*.pem").Where(f=>now-f.LastWriteTimeUtc<=maxAge&&LooksLikePrivateKey(f.FullName))
+    .OrderByDescending(f=>f.LastWriteTimeUtc).Select(f=>f.FullName).ToList();
+  }
+  public static bool InSafeFolder(string path){
+   try{return Path.GetFullPath(path).StartsWith(Path.GetFullPath(SafeFolder)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);}catch{return false;}
+  }
+  // Copie la clé dans ~/.ssh/disdock (l'original reste en place) et renvoie le chemin à utiliser.
+  public static string CopyToSafeFolder(string source,string folder){
+   if(!LooksLikePrivateKey(source))throw new Exception(L.T("Ce fichier n’est pas une clé privée SSH (.pem).","This file is not an SSH private key (.pem)."));
+   Directory.CreateDirectory(folder);
+   byte[] data=File.ReadAllBytes(source);string name=Path.GetFileNameWithoutExtension(source);
+   name=Regex.Replace(name,@"[^A-Za-z0-9._-]","-");if(name=="")name="disdock";
+   for(int i=1;;i++){
+    string dest=Path.Combine(folder,name+(i==1?"":"-"+i)+".pem");
+    if(!File.Exists(dest)){File.WriteAllBytes(dest,data);return dest;}
+    if(File.ReadAllBytes(dest).SequenceEqual(data))return dest;
+   }
+  }
+ }
+
+ public static class PublicAddress {
+  // Adresse IP publique de ce PC, pour vérifier la règle SSH « Mon IP » du groupe de sécurité AWS.
+  public static async Task<string> Current(){
+   try{
+    using(var http=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(6)})
+     return Parse(await http.GetStringAsync("https://checkip.amazonaws.com/"));
+   }catch{return "";}
+  }
+  public static string Parse(string text){
+   var m=Regex.Match((text??"").Trim(),@"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$");
+   if(!m.Success)return "";
+   for(int i=1;i<=4;i++)if(int.Parse(m.Groups[i].Value)>255)return "";
+   return m.Value;
+  }
+ }
+}

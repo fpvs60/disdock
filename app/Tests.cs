@@ -61,6 +61,27 @@ namespace DockApp {
    string install=SetupScript.Install(new[]{"node","rust","evil;rm","node"});
    Check.True(install.Contains("--runtimes node,rust")&&!install.Contains("evil")&&install.Contains("sudo -n sh disdock-install.sh"),"install command only passes known runtimes");
    Check.True(SetupScript.AddClient("PC';reboot").Contains("-name 'Disdock PCreboot'"),"machine name cannot break the remote command");
+   // Guide AWS : adresse EC2 collée, clé .pem retrouvée et rangée, IP publique.
+   Check.True(SetupScript.NormalizeHost("ubuntu@ec2-3-91-12-7.compute-1.amazonaws.com",out u)=="ec2-3-91-12-7.compute-1.amazonaws.com"&&u=="ubuntu","EC2 public DNS accepted");
+   var settingsDns=new Settings{Host="ec2-3-91-12-7.compute-1.amazonaws.com",User="ubuntu",SshPort=22,KeyPath=Path.GetTempFileName()};settingsDns.Validate();Check.True(true,"EC2 DNS name passes settings validation");File.Delete(settingsDns.KeyPath);
+   string dir=Path.Combine(Path.GetTempPath(),"disdock-keys-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
+   try{
+    Func<char,string> pemOf=c=>"-----BEGIN OPENSSH PRIVATE KEY-----\n"+new string(c,300)+"\n-----END OPENSSH PRIVATE KEY-----\n";string pem=pemOf('a');
+    string older=Path.Combine(dir,"old.pem"),newer=Path.Combine(dir,"disdock.pem"),fake=Path.Combine(dir,"photo.pem"),stale=Path.Combine(dir,"stale.pem");
+    File.WriteAllText(older,pem);File.WriteAllText(newer,pemOf('b'));File.WriteAllText(fake,new string('x',400));File.WriteAllText(stale,pemOf('c'));
+    File.SetLastWriteTimeUtc(older,DateTime.UtcNow.AddHours(-3));File.SetLastWriteTimeUtc(newer,DateTime.UtcNow.AddMinutes(-2));File.SetLastWriteTimeUtc(stale,DateTime.UtcNow.AddDays(-30));
+    var recent=KeyFiles.Recent(dir,TimeSpan.FromDays(7),DateTime.UtcNow);
+    Check.True(recent.Count==2&&recent[0]==newer&&recent[1]==older,"recent .pem keys found newest first, fake and stale ones ignored");
+    Check.True(!KeyFiles.LooksLikePrivateKey(fake)&&KeyFiles.LooksLikePrivateKey(newer),"private key detection");
+    string safe=Path.Combine(dir,"safe");
+    string copy=KeyFiles.CopyToSafeFolder(newer,safe);
+    Check.True(copy==Path.Combine(safe,"disdock.pem")&&File.ReadAllText(copy)==File.ReadAllText(newer)&&File.Exists(newer),"key copied to the safe folder, original kept");
+    Check.True(KeyFiles.CopyToSafeFolder(newer,safe)==copy,"same key copied twice reuses the same file");
+    File.WriteAllText(Path.Combine(dir,"disdock2"),"");string other=Path.Combine(dir,"x","disdock.pem");Directory.CreateDirectory(Path.GetDirectoryName(other));File.WriteAllText(other,pemOf('d'));
+    Check.True(KeyFiles.CopyToSafeFolder(other,safe)==Path.Combine(safe,"disdock-2.pem"),"a different key with the same name is not overwritten");
+    Check.Reject(()=>KeyFiles.CopyToSafeFolder(fake,safe),"a non-key file is refused");
+   }finally{Directory.Delete(dir,true);}
+   Check.True(PublicAddress.Parse("203.0.113.7\n")=="203.0.113.7"&&PublicAddress.Parse("999.1.1.1")==""&&PublicAddress.Parse("<html>")=="","public IP answer parsed strictly");
   }
   static async Task Run(){
    SetupTests();

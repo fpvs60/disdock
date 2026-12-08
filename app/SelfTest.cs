@@ -52,6 +52,14 @@ namespace DockApp {
      if(used>w.Bar.ActualWidth+0.5)errors.Add(name+" : barre d’état trop chargée");
      if(size.Width==1360)Capture(w,Path.Combine(dir,"disdock-"+name+".png"));
     }
+    // Guide AWS pour débutants : chacune des étapes, à chaque taille de fenêtre.
+    w.Show("guide");guide.Go(1);
+    for(int i=0;i<guide.Aws.Count;i++){
+     guide.Aws.Go(i);await Settle(w);
+     foreach(var err in Overflow(w))errors.Add("aws-"+(i+1)+" : "+err);
+     if(size.Width==1360)Capture(w,Path.Combine(dir,"disdock-aws-"+(i+1)+".png"));
+    }
+    guide.Aws.Go(0);
     if(size.Width==1360){w.Show("bots");bots.SetTab("deploy");await Settle(w);CaptureElement(bots.Deploy.Root,Path.Combine(dir,"disdock-deploy-panel.png"));
      if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("previous version 8f3c2a1 restored")))errors.Add("historique : retour arrière non affiché");
      if(!Descendants<Button>(w).Any(b=>Label(b)==L.T("Remettre cette version","Restore this version")))errors.Add("historique : bouton de retour absent");}
@@ -77,6 +85,14 @@ namespace DockApp {
    if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("9.9.9.0")))fx.Add("version absente du bandeau");
    Capture(w,Path.Combine(dir,"disdock-update-banner.png"));
    if(guide.LogText.Contains("0011223344556677")||!guide.LogText.Contains("DISDOCK_CLIENT_SECRET=•"))fx.Add("secret de l’agent visible dans le journal du guide");
+   // Guide AWS : 10 étapes, liens HTTPS vers AWS, console EC2 toujours en Virginie du Nord ; la dernière étape mène à la connexion.
+   if(guide.Aws.Count!=10)fx.Add("guide AWS : "+guide.Aws.Count+" étapes au lieu de 10");
+   foreach(var link in guide.Aws.Links()){
+    if(!link.StartsWith("https://")||!(link.Contains(".aws.amazon.com/")||link.StartsWith("https://aws.amazon.com/")))fx.Add("guide AWS : lien inattendu "+link);
+    if(link.Contains("console.aws.amazon.com/ec2/")&&!link.Contains("region=us-east-1"))fx.Add("guide AWS : console EC2 hors Virginie du Nord "+link);
+   }
+   { w.Show("guide");guide.Go(1);guide.Aws.Go(guide.Aws.Count-1);await Settle(w);var last=Descendants<Button>(w).FirstOrDefault(b=>Label(b)==L.T("C’est fait : passer à la connexion →","Done: go to the connection →"));
+     if(last==null)fx.Add("guide AWS : bouton final absent");else{last.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));await Settle(w);if(guide.Step!=2)fx.Add("guide AWS : la fin du guide ne mène pas à la connexion SSH");} }
    foreach(var pair in new[]{new[]{"https://github.com/fpvs60/aurora-bot.git","fpvs60/aurora-bot"},new[]{"git@github.com:fpvs60/aurora-bot.git","fpvs60/aurora-bot"},new[]{"https://github.com/fpvs60/aurora-bot/tree/main","fpvs60/aurora-bot"},new[]{"fpvs60/aurora-bot","fpvs60/aurora-bot"},new[]{"github.com/a-b/c.d","a-b/c.d"}})
     if(DeployPanel.NormalizeRepo(pair[0])!=pair[1])fx.Add("URL de dépôt mal lue : "+pair[0]+" → "+DeployPanel.NormalizeRepo(pair[0]));
    // Formulaire « Nouveau bot » : modèles du serveur, langage manquant signalé, valeurs envoyées.

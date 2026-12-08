@@ -28,7 +28,9 @@ namespace DockApp {
   readonly Button install;readonly TextBlock installResult=Ui.T("",12.5,"Secondary");
   readonly TextBox log=new TextBox{IsReadOnly=true,FontFamily=Ui.Mono,FontSize=11.5,Height=210,TextWrapping=TextWrapping.NoWrap,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Ui.Hex("#17211D"),Foreground=Ui.Hex("#D8E4DC"),BorderThickness=new Thickness(0),Padding=new Thickness(12,10,12,10)};
   readonly RadioButton existing=new RadioButton{GroupName="server",IsChecked=true},create=new RadioButton{GroupName="server"};
-  readonly FrameworkElement ec2Guide;
+  readonly FrameworkElement ec2Guide;internal readonly AwsGuide Aws;
+  // Connexion automatique : clé retrouvée, attente du démarrage de l'instance, IP à autoriser.
+  readonly TextBlock keyInfo=Ui.T("",12,"Secondary");readonly Button findKey,cancelWait,openSg;CancellationTokenSource waitCancel;
 
   public GuideView(){
    back=Ui.Btn(L.T("← Retour","← Back"),()=>{Go(step-1);return Task.FromResult(0);});
@@ -41,7 +43,10 @@ namespace DockApp {
    host.FontFamily=key.FontFamily=Ui.Mono;
    existing.Content=Choice(L.T("J’ai déjà un serveur Linux","I already have a Linux server"),L.T("Ubuntu, Debian ou Amazon Linux avec systemd, accessible en SSH avec une clé (VPS, instance EC2, serveur maison…).","Ubuntu, Debian or Amazon Linux with systemd, reachable over SSH with a key (VPS, EC2 instance, home server…)."));
    create.Content=Choice(L.T("Je crée une instance AWS EC2","I create an AWS EC2 instance"),L.T("Pas à pas dans la console AWS. Il vous faut un compte AWS.","Step by step in the AWS console. You need an AWS account."));
-   ec2Guide=BuildEc2Guide();
+   Aws=new AwsGuide(Open);Aws.Finished+=()=>Go(2);ec2Guide=Aws.Root;
+   findKey=Ui.Btn(L.T("Retrouver ma clé","Find my key"),()=>{FindKey(true);return Task.FromResult(0);},"DkText");
+   cancelWait=Ui.Btn(L.T("Arrêter d’attendre","Stop waiting"),()=>{if(waitCancel!=null)waitCancel.Cancel();return Task.FromResult(0);},"DkText");cancelWait.Visibility=Visibility.Collapsed;
+   openSg=Ui.Btn(L.T("Groupes de sécurité AWS ↗","AWS security groups ↗"),()=>Open("https://us-east-1.console.aws.amazon.com/ec2/home?region=us-east-1#SecurityGroups:"),"DkText");openSg.Visibility=Visibility.Collapsed;
    existing.Checked+=(o,e)=>{ec2=false;Refresh();};create.Checked+=(o,e)=>{ec2=true;Refresh();};
 
    pages[0]=Card(L.T("Ce que fait Disdock","What Disdock does"),Ui.Stack(10,
@@ -56,13 +61,13 @@ namespace DockApp {
    pages[1]=Ui.Stack(12,Card(L.T("Votre serveur","Your server"),Ui.Stack(8,existing,create)),ec2Guide);
 
    var keyBrowse=Ui.Btn(L.T("Parcourir","Browse"),()=>{using(var d=new System.Windows.Forms.OpenFileDialog{Filter=L.T("Clé SSH (*.pem)|*.pem|Tous les fichiers|*.*","SSH key (*.pem)|*.pem|All files|*.*")})if(d.ShowDialog(Main.Owner32)==System.Windows.Forms.DialogResult.OK)key.Text=d.FileName;return Task.FromResult(0);});
-   var keyRow=new DockPanel();DockPanel.SetDock(keyBrowse,Dock.Right);keyBrowse.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(keyBrowse);keyRow.Children.Add(key);
+   var keyRow=new DockPanel();DockPanel.SetDock(keyBrowse,Dock.Right);keyBrowse.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(keyBrowse);DockPanel.SetDock(findKey,Dock.Right);findKey.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(findKey);keyRow.Children.Add(key);
    var form=new Grid();form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(2,GridUnitType.Star)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(14)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(14)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(90)});
-   var fh=Ui.Field(L.T("Adresse IP ou nom du serveur","Server IP address or name"),host);var fu=Ui.Field(L.T("Utilisateur","User"),user);var fp=Ui.Field(L.T("Port SSH","SSH port"),port);
+   var fh=Ui.Field(L.T("Adresse IPv4 publique (ou IP Elastic) du serveur","Server public IPv4 address (or Elastic IP)"),host);var fu=Ui.Field(L.T("Utilisateur","User"),user);var fp=Ui.Field(L.T("Port SSH","SSH port"),port);
    Grid.SetColumn(fu,2);Grid.SetColumn(fp,4);form.Children.Add(fh);form.Children.Add(fu);form.Children.Add(fp);
    pages[2]=Card(L.T("Connexion SSH","SSH connection"),Ui.Stack(12,
-    Ui.T(L.T("Utilisateur par défaut : ubuntu sur Ubuntu, admin sur Debian, ec2-user sur Amazon Linux. À la première connexion, Disdock vous montre l’empreinte du serveur pour que vous la vérifiiez.","Default user: ubuntu on Ubuntu, admin on Debian, ec2-user on Amazon Linux. On the first connection, Disdock shows you the server fingerprint so you can check it."),12.5,"Secondary"),
-    form,Ui.Field(L.T("Clé privée .pem","Private key .pem"),keyRow),Ui.Row(test,fixKey),serverSummary,sshResult));
+    Ui.T(L.T("Collez l’adresse de votre serveur : Disdock retrouve la clé .pem que vous venez de télécharger, la range à l’abri, attend que l’instance ait fini de démarrer et se connecte. Utilisateur : ubuntu sur Ubuntu (admin sur Debian, ec2-user sur Amazon Linux).","Paste your server address: Disdock finds the .pem key you just downloaded, stores it safely, waits for the instance to finish booting and connects. User: ubuntu on Ubuntu (admin on Debian, ec2-user on Amazon Linux)."),12.5,"Secondary"),
+    form,Ui.Field(L.T("Clé privée .pem","Private key .pem"),keyRow),keyInfo,Ui.Row(test,cancelWait,fixKey,openSg),serverSummary,sshResult));
 
    var rtRow=new WrapPanel();
    foreach(var r in new[]{new[]{"git","Git",L.T("déploiement GitHub","GitHub deploy")},new[]{"node","Node.js",L.T("JavaScript et TypeScript","JavaScript and TypeScript")},new[]{"python","Python","discord.py"},new[]{"go","Go","discordgo"},new[]{"rust","Rust",L.T("compilation longue","long builds")}}){
@@ -93,22 +98,17 @@ namespace DockApp {
   static FrameworkElement Card(string title,UIElement content){
    return new Border{Background=Ui.B("Panel"),BorderBrush=Ui.B("Line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(14),Padding=new Thickness(20,18,20,18),Child=Ui.Stack(10,Ui.H2(title),content)};
   }
-  FrameworkElement BuildEc2Guide(){
-   var open=Ui.Btn(L.T("Ouvrir la console AWS EC2 ↗","Open the AWS EC2 console ↗"),()=>Open("https://console.aws.amazon.com/ec2/home#LaunchInstances:"),"DkPrimary");
-   var pricing=Ui.Btn(L.T("Tarifs EC2 ↗","EC2 pricing ↗"),()=>Open("https://aws.amazon.com/ec2/pricing/on-demand/"),"DkText");
-   return Card(L.T("Créer l’instance EC2","Create the EC2 instance"),Ui.Stack(8,
-    Ui.Row(open,pricing),
-    Bullet("1",L.T("Nom : disdock. Image : Ubuntu Server 24.04 LTS.","Name: disdock. Image: Ubuntu Server 24.04 LTS.")),
-    Bullet("2",L.T("Type : t3.small (2 Go) conseillé pour plusieurs bots ; t4g.small (processeur ARM) coûte moins cher ; t3.micro (offre gratuite) suffit pour un ou deux petits bots, sans modèle Rust.","Type: t3.small (2 GB) recommended for several bots; t4g.small (ARM processor) costs less; t3.micro (free tier) is enough for one or two small bots, without the Rust template.")),
-    Bullet("3",L.T("Paire de clés : « Créer une paire de clés », type ED25519, format .pem. Le fichier se télécharge une seule fois : gardez-le précieusement.","Key pair: “Create key pair”, type ED25519, format .pem. The file downloads only once: keep it safe.")),
-    Bullet("4",L.T("Réseau : autorisez le trafic SSH depuis « Mon IP » uniquement. N’ouvrez aucun autre port : Disdock passe par SSH.","Network: allow SSH traffic from “My IP” only. Do not open any other port: Disdock goes through SSH.")),
-    Bullet("5",L.T("Stockage : 20 Gio gp3, puis « Lancer l’instance ».","Storage: 20 GiB gp3, then “Launch instance”.")),
-    Bullet("6",L.T("Copiez l’« Adresse IPv4 publique » de l’instance. Conseil : associez-lui une IP Elastic pour qu’elle ne change pas après un arrêt.","Copy the instance “Public IPv4 address”. Tip: associate an Elastic IP so it does not change after a stop.")),
-    Ui.Small(L.T("Si votre adresse IP change (box internet), mettez à jour la règle SSH « Mon IP » du groupe de sécurité.","If your IP address changes (home router), update the “My IP” SSH rule of the security group."))));
+  // Clé .pem : celle qui vient d'être téléchargée depuis AWS (dossier Téléchargements, 7 derniers jours).
+  internal void FindKey(bool userAsked){
+   if(!userAsked&&key.Text.Trim()!="")return;
+   var found=KeyFiles.Recent(KeyFiles.Downloads,TimeSpan.FromDays(7),DateTime.UtcNow);
+   if(found.Count==0){keyInfo.Text=userAsked?L.T("Aucune clé .pem récente dans Téléchargements : utilisez « Parcourir ».","No recent .pem key in Downloads: use “Browse”."):"";return;}
+   key.Text=found[0];
+   keyInfo.Text=L.T("Clé trouvée dans Téléchargements : ","Key found in Downloads: ")+System.IO.Path.GetFileName(found[0])+(found.Count>1?L.T(" (la plus récente des "," (the newest of ")+found.Count+")":"")+L.T(". Elle sera copiée dans votre dossier .ssh avec des droits réservés à votre compte.",". It will be copied into your .ssh folder, readable by your account only.");
   }
 
   internal int Step{get{return step;}}
-  internal void Go(int n){step=Math.Max(0,Math.Min(4,n));body.Content=pages[step];Refresh();}
+  internal void Go(int n){step=Math.Max(0,Math.Min(4,n));body.Content=pages[step];if(step==2&&Main!=null&&!Main.Testing)FindKey(false);Refresh();}
   void Refresh(){
    steps.Children.Clear();
    for(int i=0;i<StepNames.Length;i++){
@@ -121,7 +121,10 @@ namespace DockApp {
    back.Visibility=step==0?Visibility.Hidden:Visibility.Visible;
    next.Visibility=step==4?Visibility.Collapsed:Visibility.Visible;
    next.IsEnabled=!busy&&(step!=2||connected)&&(step!=3||installed);
-   test.IsEnabled=install.IsEnabled=!busy;back.IsEnabled=!busy;
+   // Pendant le guide AWS, son propre bouton mène la marche ; celui-ci sert à qui a déjà son instance.
+   bool awsOpen=step==1&&ec2&&!Aws.Complete;
+   next.Style=Ui.S(awsOpen?"DkButton":"DkPrimary");next.Content=awsOpen?L.T("J’ai déjà mon instance →","I already have my instance →"):L.T("Continuer →","Continue →");
+   test.IsEnabled=install.IsEnabled=findKey.IsEnabled=!busy;back.IsEnabled=!busy;
    install.Content=probe.ContainsKey("AGENT")&&probe["AGENT"]!="none"?L.T("Mettre à jour l’agent et créer un accès pour ce PC","Update the agent and create an access for this PC"):L.T("Installer l’agent","Install the agent");
   }
 
@@ -135,13 +138,53 @@ namespace DockApp {
   void Log(string line){if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(()=>Log(line)));return;}log.AppendText(SetupScript.Display(line)+"\n");log.ScrollToEnd();}
   System.Windows.Threading.Dispatcher Dispatcher{get{return Root.Dispatcher;}}
 
-  async Task TestConnection(){
-   busy=true;connected=false;fixKey.Visibility=Visibility.Collapsed;sshResult.Foreground=Ui.B("Secondary");serverSummary.Text="";Refresh();
+  // Rend la clé utilisable par SSH sans manipulation : copie dans ~/.ssh/disdock, droits réservés.
+  async Task SecureKey(){
+   string current=key.Text.Trim().Trim('"');
+   if(current==""){FindKey(true);current=key.Text.Trim();}
+   if(current==""||!System.IO.File.Exists(current))throw new Exception(L.T("Choisissez la clé .pem téléchargée depuis AWS (bouton « Retrouver ma clé » ou « Parcourir »).","Choose the .pem key downloaded from AWS (“Find my key” or “Browse”)."));
+   string safe=KeyFiles.InSafeFolder(current)?current:KeyFiles.CopyToSafeFolder(current,KeyFiles.SafeFolder);
+   await SshTools.FixKeyPermissions(safe);
+   if(safe!=current){busy=true;key.Text=safe;keyInfo.Text=L.T("Clé rangée dans ","Key stored in ")+safe+L.T(" (lisible par votre compte Windows seulement). L’original reste dans Téléchargements : vous pouvez le supprimer.",", readable by your Windows account only. The original stays in Downloads: you can delete it.");}
+  }
+
+  // Une instance qui vient de démarrer met une à deux minutes à ouvrir SSH : on réessaie pendant 3 minutes.
+  async Task<List<HostKey>> WaitForServer(Settings s){
+   waitCancel=new CancellationTokenSource();cancelWait.Visibility=Visibility.Visible;
+   var deadline=DateTime.UtcNow.AddMinutes(3);int attempt=0;
    try{
+    while(true){
+     attempt++;List<HostKey> keys=null;
+     try{keys=await SshTools.Scan(s.Host,s.SshPort,waitCancel.Token);}
+     catch(OperationCanceledException){throw new Exception(L.T("Attente arrêtée.","Waiting stopped."));}
+     catch(Exception){if(DateTime.UtcNow>=deadline)throw;}
+     if(keys!=null)return keys;
+     var left=deadline-DateTime.UtcNow;
+     sshResult.Text=L.T("Le serveur ne répond pas encore (il termine peut-être son démarrage). Nouvel essai dans 10 s · tentative ","The server does not answer yet (it may still be booting). Trying again in 10 s · attempt ")+attempt+" · "+L.T("encore ","")+(int)left.TotalMinutes+":"+left.Seconds.ToString("00")+L.T(""," left");
+     await Task.Delay(10000,waitCancel.Token).ContinueWith(t=>{});
+     if(waitCancel.IsCancellationRequested)throw new Exception(L.T("Attente arrêtée.","Waiting stopped."));
+    }
+   }finally{cancelWait.Visibility=Visibility.Collapsed;}
+  }
+
+  // Connexion impossible : le plus souvent l'IP de la box a changé depuis la règle « Mon IP ».
+  async Task<string> IpHint(){
+   string ip=await PublicAddress.Current();openSg.Visibility=Visibility.Visible;
+   return ip==""?L.T("Vérifiez que l’instance est « En cours d’exécution » et que son groupe de sécurité autorise SSH depuis votre adresse IP actuelle.","Check that the instance is “Running” and that its security group allows SSH from your current IP address.")
+    :L.T("Votre adresse IP publique actuelle est ","Your current public IP address is ")+ip+L.T(". Elle doit figurer dans la règle SSH du groupe de sécurité de l’instance (Groupes de sécurité → votre groupe → Modifier les règles entrantes → source « Mon adresse IP »). Vérifiez aussi que l’instance est « En cours d’exécution ».",". It must be in the SSH rule of the instance security group (Security groups → your group → Edit inbound rules → source “My IP”). Also check that the instance is “Running”.");
+  }
+
+  async Task TestConnection(){
+   busy=true;connected=false;fixKey.Visibility=openSg.Visibility=Visibility.Collapsed;sshResult.Foreground=Ui.B("Secondary");serverSummary.Text="";Refresh();
+   try{
+    if(!Main.Testing){sshResult.Text=L.T("Préparation de la clé…","Preparing the key…");await SecureKey();}
     var s=Build();
     if(!SshTools.IsKnown(s.Host,s.SshPort)){
      sshResult.Text=L.T("Lecture de l’identité du serveur…","Reading the server identity…");
-     var keys=await SshTools.Scan(s.Host,s.SshPort,CancellationToken.None);
+     List<HostKey> keys=null;string unreachable=null;
+     try{keys=await WaitForServer(s);}
+     catch(Exception ex){unreachable=ex.Message;}
+     if(unreachable!=null){string hint=await IpHint();sshResult.Foreground=Ui.B("Danger");sshResult.Text=unreachable+"\n\n"+hint;return;}
      string list=string.Join("\n",keys.Select(k=>k.Type+"  "+k.Fingerprint));
      if(!Dialogs.Confirm(Main,L.T("Première connexion à ce serveur","First connection to this server"),
       L.T("Vérifiez que l’une de ces empreintes correspond à celle de votre serveur avant de continuer.\n\n","Check that one of these fingerprints matches your server before continuing.\n\n")+list+
@@ -153,10 +196,13 @@ namespace DockApp {
     var r=await SshTools.Run(s,SetupScript.Probe,null,CancellationToken.None,TimeSpan.FromSeconds(60));
     if(!r.Ok){
      string why=SshTools.Explain(r.Output);fixKey.Visibility=r.Output.Contains("UNPROTECTED PRIVATE KEY FILE")||r.Output.Contains("bad permissions")?Visibility.Visible:Visibility.Collapsed;
+     if(why==""&&(r.TimedOut||r.Output.Contains("timed out")||r.Output.Contains("Connection refused")))why=await IpHint();
      sshResult.Foreground=Ui.B("Danger");sshResult.Text=(why!=""?why:L.T("La connexion a échoué.","The connection failed."))+"\n"+TextSafety.CleanConsole(r.Output.Trim());return;
     }
     probe=SetupScript.ParseProbe(r.Output);
     ShowProbe();
+    // Tout est bon : on enchaîne sur l'installation de l'agent.
+    if(connected&&!Main.Testing){sshResult.Text+=L.T(" Passage à l’installation de l’agent…"," Moving on to the agent install…");await Task.Delay(1500);if(step==2){busy=false;Go(3);}}
    }catch(Exception ex){sshResult.Foreground=Ui.B("Danger");sshResult.Text=ex.Message;}
    finally{busy=false;Refresh();}
   }
@@ -210,7 +256,8 @@ namespace DockApp {
 
   // Auto-test : valeurs d'exemple pour afficher chaque étape sans serveur.
   internal void Fixture(){
-   busy=true;ec2=true;create.IsChecked=true;host.Text="203.0.113.10";user.Text="ubuntu";key.Text=@"C:\Users\me\Downloads\disdock.pem";busy=false;
+   busy=true;ec2=true;create.IsChecked=true;host.Text="203.0.113.10";user.Text="ubuntu";key.Text=@"C:\Users\me\.ssh\disdock\disdock.pem";busy=false;
+   keyInfo.Text=L.T("Clé rangée dans ","Key stored in ")+key.Text+L.T(" (lisible par votre compte Windows seulement). L’original reste dans Téléchargements : vous pouvez le supprimer.",", readable by your Windows account only. The original stays in Downloads: you can delete it.");
    probe=SetupScript.ParseProbe("Linux x86_64\nSYSTEMD=yes\nSUDO=yes\nAGENT=none\nCURL=yes");ShowProbe();
    log.Clear();foreach(var line in new[]{"Installing: git nodejs npm","Languages installed.","Downloading disdockd (amd64)…","First install: creating the app access.","DISDOCK_CLIENT_ID=dd_0123456789abcdef01234567","DISDOCK_CLIENT_SECRET=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff","disdockd v0.5.0 is running."})Log(line);
    installed=true;installResult.Foreground=Ui.B("Primary");installResult.Text=L.T("Agent installé et accès enregistré dans Disdock.","Agent installed and access saved in Disdock.");

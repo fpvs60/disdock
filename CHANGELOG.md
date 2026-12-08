@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- Beginner walkthrough to create the AWS server in North Virginia (us-east-1), in 10 steps inside the setup guide: account and MFA, budget alert, region, Ubuntu instance, size, `.pem` key, security group limited to your IP, disk, Elastic IP, address and fingerprint. Every button opens the right AWS console page, already in us-east-1. Written version in English and French (`docs/aws-ec2-guide.md`, `docs/fr/guide-aws-ec2.md`).
+- Automatic SSH connection in the setup guide: the `.pem` key you just downloaded is found in Downloads and copied to `%USERPROFILE%\.ssh\disdock` with owner-only permissions; the guide waits up to 3 minutes for a booting instance, shows your current public IP when the security group blocks you, and moves on to the agent install by itself.
+
 ## 1.0.0 — 2026-12-02
 
 ### Added
