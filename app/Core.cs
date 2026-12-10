@@ -39,7 +39,6 @@ namespace DockApp {
   public bool AutoConnect=false;
   public string Language=""; // fr | en ; vide = langue de Windows
   public bool GuideDone=false; // guide d'installation terminé ou passé
-  public string AwsRegion=""; // région de la console AWS (vide = us-east-1)
   public static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Disdock"); } }
   public static string ConfigPath { get { return Path.Combine(Folder,"settings.dat"); } }
   public static string LoadWarning="";

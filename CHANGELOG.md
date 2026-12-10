@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- **AWS console** section in the menu: choose the server region (remembered in Settings), see your current public IP with a copy button for the SSH "My IP" rule, and open the AWS pages of your server in one click (instances filtered on the server IP, security groups, Elastic IPs, key pairs, disks, CloudShell, billing, budgets, costs, account security).
+- **Root terminal** in a new Hosting section: run commands on the server over SSH, as root (sudo) by default, with live output, exit code and duration, the current folder kept between commands, history (Up/Down), Stop (Ctrl+C) and shortcuts (bot status, agent log, memory and disk, top processes, PufferPanel). Risky commands (reboot or shutdown, deleting system folders, writing to disks, stopping SSH or the agent) ask for confirmation. Plain commands only: no full-screen programs.
 
 ## 1.1.0 — 2026-12-08
 
