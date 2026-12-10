@@ -105,6 +105,7 @@ namespace DockApp {
      case "settings":Controller.SaveSettings(data);break;
      case "language":Controller.SaveLanguage(Json.Str(data,"language"));break;
      case "guideDone":Controller.MarkGuideDone();break;
+     case "awsRegion":Controller.SaveAwsRegion(Json.Str(data,"region"));break;
      default:throw new Exception(L.T("Commande inconnue.","Unknown command."));
     }
     if(tracked&&command!="write"&&command!="importApply")Controller.Record(category,command=="toggle"&&Controller.Error!=""?"error":"success",target,title,command=="toggle"?Controller.Error:command=="botTokenCheck"?Json.Str(Plain(result),"name")+" · ID "+Json.Str(Plain(result),"id"):"",elapsed.ElapsedMilliseconds);

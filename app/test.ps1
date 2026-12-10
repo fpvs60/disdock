@@ -33,5 +33,5 @@ foreach($lang in 'fr','en'){
  if($dockProcess.ExitCode -ne 0){throw ("UI test process failed ($lang): "+(Get-Content -Raw $dockResults))}
  $dockData=Get-Content -Raw -LiteralPath $dockResults | ConvertFrom-Json
  foreach($dockSize in $dockData){if(-not $dockSize.result.ok){throw ("UI checks failed ($lang) at "+$dockSize.width+' : '+($dockSize.result.errors -join ' | '))}}
- Write-Output "PASS: WPF UI ($lang, 13 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in $dir."
+ Write-Output "PASS: WPF UI ($lang, 14 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in $dir."
 }

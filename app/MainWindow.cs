@@ -75,7 +75,7 @@ namespace DockApp {
    connect=Ui.Btn(L.T("Connecter","Connect"),async()=>{ClearMessages();await Call("toggle");});
    Ui.OnError=ShowError;Ui.OnNotice=ShowNotice;
 
-   Register("monitor",monitorView);Register("bots",new BotsView());Register("activity",new ActivityView());Register("updates",updatesView);Register("settings",new SettingsView());Register("guide",new GuideView());
+   Register("monitor",monitorView);Register("bots",new BotsView());Register("activity",new ActivityView());Register("updates",updatesView);Register("settings",new SettingsView());Register("guide",new GuideView());Register("aws",new AwsView());
 
    var shell=new Grid();shell.ColumnDefinitions.Add(railCol);shell.ColumnDefinitions.Add(new ColumnDefinition());
    SizeChanged+=(o,e)=>Adapt(e.NewSize.Width);
@@ -111,6 +111,7 @@ namespace DockApp {
    groups.Children.Add(Ui.Eyebrow(L.T("Mes bots Discord","My Discord bots")));
    groups.Children.Add(NavButton("bots","▦",L.T("Bots","Bots")));groups.Children.Add(NavButton("monitor","◴",L.T("Serveur","Server")));
    groups.Children.Add(NavButton("activity","≡",L.T("Activité","Activity")));groups.Children.Add(NavButton("updates","↻",L.T("Mises à jour","Updates")));
+   var awsLabel=Ui.Eyebrow(L.T("Hébergement","Hosting"));awsLabel.Margin=new Thickness(12,18,0,8);groups.Children.Add(awsLabel);groups.Children.Add(NavButton("aws","☁",L.T("Console AWS","AWS console")));
    DockPanel.SetDock(groups,Dock.Top);rail.Children.Add(groups);
    var bottom=new StackPanel{Margin=new Thickness(0,0,0,20)};
    bottom.Children.Add(NavButton("settings","⚙",L.T("Réglages","Settings")));

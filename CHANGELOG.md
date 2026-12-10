@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- **AWS console** section in the menu: choose the server region (remembered in Settings), see your current public IP with a copy button for the SSH "My IP" rule, and open the AWS pages of your server in one click (instances filtered on the server IP, security groups, Elastic IPs, key pairs, disks, CloudShell, billing, budgets, costs, account security).
+
 ## 1.1.0 — 2026-12-08
 
 ### Added
