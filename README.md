@@ -4,15 +4,16 @@
 
 *[Version française plus bas](#français)*
 
-Disdock is a native Windows app (WPF, no Electron) that connects to your own Linux server (an AWS EC2 instance, a VPS…) over SSH and lets you run your Discord bots there: start/stop, live console, files, configuration, server monitoring, and an activity log. Secrets stay on your machine, encrypted for your Windows account.
+Disdock is a native Windows app (WPF, no Electron) that connects to your own Linux server (an AWS EC2 instance, a VPS…) over SSH and lets you run your Discord bots there: start/stop, live console, files, configuration, server monitoring, and an activity log. Secrets stay on your machine, encrypted for your Windows account. No server? Disdock can also host your bots **on this Windows PC**, in a WSL2 machine it sets up for you ([guide](docs/windows-wsl.md)).
 
 On the server, Disdock talks to **`disdockd`**, a small open-source Go agent from this repository (servers running [PufferPanel](https://www.pufferpanel.com/) still work too).
 
-**Documentation:** [AWS server guide for beginners](docs/aws-ec2-guide.md) · [architecture](docs/architecture.md) · [agent API](docs/agent-api.md) · [GitHub deployment](docs/github-deploy.md) · [troubleshooting](docs/troubleshooting.md) · [contributing](CONTRIBUTING.md) · [security](SECURITY.md) · [changelog](CHANGELOG.md)
+**Documentation:** [AWS server guide for beginners](docs/aws-ec2-guide.md) · [bots on this Windows PC (WSL2)](docs/windows-wsl.md) · [architecture](docs/architecture.md) · [agent API](docs/agent-api.md) · [GitHub deployment](docs/github-deploy.md) · [troubleshooting](docs/troubleshooting.md) · [contributing](CONTRIBUTING.md) · [security](SECURITY.md) · [changelog](CHANGELOG.md)
 
 ## Features
 
 - **Private SSH tunnel** to your server: nothing is exposed to the internet.
+- **Or no server at all**: run your bots on this Windows PC in an isolated WSL2 Ubuntu machine (free; bots run while the PC is on).
 - **Bots**: start, stop, restart, live console with level filters and search.
 - **Files**: browse, edit, import files with conflict handling and automatic backups.
 - **Bot token check**: verifies a Discord token before saving it, never displays it again.
@@ -42,6 +43,7 @@ On the server, Disdock talks to **`disdockd`**, a small open-source Go agent fro
 On first launch, the **setup guide** walks you through it:
 
 1. **Server**: use a Linux server you already have, or follow the 10-step beginner walkthrough that creates an AWS EC2 instance in North Virginia (us-east-1): account and MFA, budget alert, Ubuntu 24.04, `.pem` key, SSH open to your IP only, Elastic IP. Each button opens the right AWS console page. Also available as a [written guide](docs/aws-ec2-guide.md).
+   Or choose **On this Windows PC (WSL2)**: Disdock installs WSL if needed, downloads Ubuntu 24.04 (checked by SHA-256) and creates an isolated `Disdock` machine with systemd. See [bots on this Windows PC](docs/windows-wsl.md).
 2. **SSH connection**: address, user and `.pem` key. On the first connection Disdock shows the server fingerprint so you can compare it with the EC2 system log before trusting it, and can fix the Windows permissions of the key file if SSH refuses it.
 3. **Agent**: one click installs `disdockd` over SSH, optionally with Git, Node.js, Python, Go and Rust from the server packages, and saves the agent credentials in Disdock (the secret is never displayed).
 4. **First bot**: connect, pick a template, paste the token, start.
@@ -131,13 +133,14 @@ Disdock only talks to your server through the SSH tunnel and to `api.github.com`
 
 **Gérez, déployez et surveillez vos bots Discord sur votre propre serveur, depuis une seule application Windows.**
 
-Disdock est une application Windows native (WPF, sans Electron) qui se connecte en SSH à votre serveur Linux (instance AWS EC2, VPS…) pour y faire tourner vos bots Discord : démarrage/arrêt, console en direct, fichiers, configuration, supervision du serveur et journal d'activité. Les secrets restent sur votre machine, chiffrés pour votre compte Windows.
+Disdock est une application Windows native (WPF, sans Electron) qui se connecte en SSH à votre serveur Linux (instance AWS EC2, VPS…) pour y faire tourner vos bots Discord : démarrage/arrêt, console en direct, fichiers, configuration, supervision du serveur et journal d'activité. Les secrets restent sur votre machine, chiffrés pour votre compte Windows. Pas de serveur ? Disdock peut aussi héberger vos bots **sur ce PC Windows**, dans une machine WSL2 qu'il prépare pour vous ([guide](docs/fr/windows-wsl.md)).
 
 Sur le serveur, Disdock dialogue avec **`disdockd`**, un petit agent open source en Go fourni dans ce dépôt (les serveurs équipés de [PufferPanel](https://www.pufferpanel.com/) restent pris en charge). L'interface est entièrement disponible en français et en anglais. La documentation détaillée (en anglais) est dans [docs/](docs/).
 
 ### Fonctionnalités (aujourd'hui)
 
 - **Tunnel SSH privé** vers votre serveur : rien n'est exposé sur internet.
+- **Ou sans serveur** : vos bots tournent sur ce PC Windows dans une machine Ubuntu WSL2 isolée (gratuit ; tant que le PC est allumé).
 - **Bots** : démarrer, arrêter, redémarrer, console en direct avec filtres et recherche.
 - **Fichiers** : parcourir, modifier, importer avec gestion des conflits et sauvegardes automatiques.
 - **Vérification du token** du bot avant enregistrement, jamais réaffiché.
@@ -151,7 +154,7 @@ Sur le serveur, Disdock dialogue avec **`disdockd`**, un petit agent open source
 
 1. Téléchargez `Disdock-Windows-x64.zip` depuis la [dernière publication](https://github.com/fpvs60/disdock/releases/latest).
 2. Décompressez-le (par exemple dans `%LOCALAPPDATA%\Programs\Disdock`) et lancez `Disdock.exe`.
-3. Au premier lancement, le **guide d'installation** vous accompagne : choix ou création du serveur (instance AWS EC2 en Virginie du Nord, pas à pas pour débutant, aussi en [guide écrit](docs/fr/guide-aws-ec2.md)), connexion SSH avec vérification de l'empreinte du serveur, installation de l'agent et des langages en un clic, puis premier bot. Il reste accessible depuis **Réglages**.
+3. Au premier lancement, le **guide d'installation** vous accompagne : choix ou création du serveur (instance AWS EC2 en Virginie du Nord, pas à pas pour débutant, aussi en [guide écrit](docs/fr/guide-aws-ec2.md)) ou hébergement **sur ce PC** avec WSL2 ([guide](docs/fr/windows-wsl.md)), connexion SSH avec vérification de l'empreinte du serveur, installation de l'agent et des langages en un clic, puis premier bot. Il reste accessible depuis **Réglages**.
 
 ### Agent serveur : disdockd
 

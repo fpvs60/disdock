@@ -18,7 +18,7 @@ $dockArgs=@('/nologo','/utf8output','/target:winexe','/platform:x64','/optimize+
  ('/resource:'+(Join-Path $dockRoot 'Theme.xaml')+',DockUI.Theme.xaml'),
  ('/resource:'+(Join-Path $dockRoot 'Apply-Update.ps1')+',DockUpdate.Apply.ps1'),
  ('/resource:'+(Join-Path $dockRoot 'runtime\host_metrics.py')+',DockRuntime.host_metrics.py'))
-$logic=@('Setup.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','HostMonitor.cs','Core.cs','Controller.cs','FileExplorer.cs','Updates.cs')
+$logic=@('Setup.cs','Wsl.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','HostMonitor.cs','Core.cs','Controller.cs','FileExplorer.cs','Updates.cs')
 $ui=@('Bridge.cs','Ui.cs','Dialogs.cs','MainWindow.cs','BotViews.cs','AwsGuide.cs','GuideView.cs','TerminalView.cs','Icons.cs','ExplorerPanel.cs','MonitorViews.cs','SelfTest.cs','Program.cs')
 $dockSources=($logic+$ui) | ForEach-Object {Join-Path $dockRoot $_}
 & $dockCsc @dockArgs @dockSources

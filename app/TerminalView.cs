@@ -74,7 +74,7 @@ namespace DockApp {
    Root=rootPanel;UpdatePrompt();
   }
 
-  string Host(){return Main!=null?Json.Str(Json.Get(Main.S,"settings"),"host"):"";}
+  string Host(){if(Main==null)return "";var c=Json.Get(Main.S,"settings");return Json.Str(c,"mode")=="wsl"?"disdock":Json.Str(c,"host");}
   void UpdatePrompt(){bool r=root.IsChecked==true;string user=r?"root":(Main!=null?Json.Str(Json.Get(Main.S,"settings"),"user"):"ubuntu");prompt.Text=user+"@"+(Host()==""?"serveur":Host())+":"+(cwd==""?"~":cwd)+(r?"#":"$");}
   void Append(string text){if(!output.Dispatcher.CheckAccess()){output.Dispatcher.BeginInvoke(new Action(()=>Append(text)));return;}
    output.AppendText(text);if(output.Text.Length>300000)output.Text=output.Text.Substring(output.Text.Length-200000);output.ScrollToEnd();}

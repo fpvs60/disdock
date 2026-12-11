@@ -14,6 +14,11 @@ namespace DockApp {
  static class Program {
   public static string UpdateAckPath="";
   [STAThread]static int Main(string[] args){
+   // Ouverture de session Windows : relance la machine WSL des bots, sans fenêtre, puis quitte.
+   if(args.Length==1&&args[0]=="--wsl-keepalive"){
+    try{var hosting=Settings.Load();if(hosting.IsWsl()&&WslHost.ValidName(hosting.WslDistro))WslHost.StartKeepAlive(hosting.WslDistro);}catch{}
+    return 0;
+   }
    System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
    System.Windows.Forms.Application.EnableVisualStyles(); // dialogues de fichiers WinForms
    var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};

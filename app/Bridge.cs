@@ -105,6 +105,8 @@ namespace DockApp {
      case "settings":Controller.SaveSettings(data);break;
      case "language":Controller.SaveLanguage(Json.Str(data,"language"));break;
      case "guideDone":Controller.MarkGuideDone();break;
+     case "hostingMode":Controller.SaveMode(Json.Str(data,"mode"));break;
+     case "wslRemove":await Controller.RemoveWsl(Json.Bool(data,"confirmed"));break;
      default:throw new Exception(L.T("Commande inconnue.","Unknown command."));
     }
     if(tracked&&command!="write"&&command!="importApply")Controller.Record(category,command=="toggle"&&Controller.Error!=""?"error":"success",target,title,command=="toggle"?Controller.Error:command=="botTokenCheck"?Json.Str(Plain(result),"name")+" · ID "+Json.Str(Plain(result),"id"):"",elapsed.ElapsedMilliseconds);

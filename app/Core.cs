@@ -39,6 +39,10 @@ namespace DockApp {
   public bool AutoConnect=false;
   public string Language=""; // fr | en ; vide = langue de Windows
   public bool GuideDone=false; // guide d'installation terminé ou passé
+  public string Mode="ssh"; // ssh : serveur Linux par tunnel SSH ; wsl : machine WSL2 de ce PC
+  public string WslDistro="Disdock";
+  public bool IsWsl(){return Mode=="wsl";}
+  public string Display(){return IsWsl()?L.T("Ce PC · WSL","This PC · WSL"):Host;}
   public static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Disdock"); } }
   public static string ConfigPath { get { return Path.Combine(Folder,"settings.dat"); } }
   public static string LoadWarning="";
@@ -56,18 +60,25 @@ namespace DockApp {
   }
   public Settings Clone() { return new JavaScriptSerializer().Deserialize<Settings>(Json.Encode(this)); }
   public void Validate() {
-   Host=Host.Trim(); User=User.Trim(); KeyPath=KeyPath.Trim();
+   Host=(Host??"").Trim(); User=(User??"").Trim(); KeyPath=(KeyPath??"").Trim();
+   if(Mode!="wsl")Mode="ssh";
+   if(IsWsl()){
+    if(!WslHost.ValidName(WslDistro))throw new Exception(L.T("Nom de distribution WSL invalide.","Invalid WSL distribution name."));
+    if(RemotePort<1||RemotePort>65535)throw new Exception(L.T("Les ports doivent être compris entre 1 et 65535.","Ports must be between 1 and 65535."));
+    return;
+   }
    if(Host.Length>253 || !Regex.IsMatch(Host,@"^[a-zA-Z0-9][a-zA-Z0-9.\-]*$")) throw new Exception(L.T("Adresse du serveur invalide. Utilisez une IPv4 ou un nom DNS, sans http://.","Invalid server address. Use an IPv4 address or a DNS name, without http://."));
    if(!Regex.IsMatch(User,@"^[a-zA-Z_][a-zA-Z0-9_\-]{0,63}$")) throw new Exception(L.T("Utilisateur SSH invalide.","Invalid SSH user."));
    if(SshPort<1||SshPort>65535||RemotePort<1||RemotePort>65535) throw new Exception(L.T("Les ports doivent être compris entre 1 et 65535.","Ports must be between 1 and 65535."));
-   if(KeyPath.IndexOf('"')>=0 || KeyPath.IndexOf('\n')>=0 || !Path.IsPathRooted(KeyPath) || !File.Exists(KeyPath)) throw new Exception("La clé .pem est introuvable. Sélectionnez son fichier dans Réglages.");
+   if(KeyPath.IndexOf('"')>=0 || KeyPath.IndexOf('\n')>=0 || !Path.IsPathRooted(KeyPath) || !File.Exists(KeyPath)) throw new Exception(L.T("La clé .pem est introuvable. Sélectionnez son fichier dans Réglages.","The .pem key cannot be found. Select its file in Settings."));
   }
  }
  public sealed class Tunnel : IDisposable {
   Process process; IntPtr job=IntPtr.Zero; StringBuilder errors=new StringBuilder();
   public int Port {get; private set;}
   public string Agent {get; private set;} // "disdockd" ou "pufferpanel"
-  public bool Alive {get { try {return process!=null&&!process.HasExited;}catch{return false;} }}
+  bool local; // machine WSL de ce PC : pas de processus SSH, l'agent répond sur localhost
+  public bool Alive {get { if(local)return true; try {return process!=null&&!process.HasExited;}catch{return false;} }}
   public string BaseUrl {get {return "http://127.0.0.1:"+Port;}}
   public static string Quote(string s) { return "\""+s.Replace("\"","\\\"")+"\""; }
   public static string Arguments(Settings s,int localPort) {
@@ -78,6 +89,13 @@ namespace DockApp {
   }
   public async Task Start(Settings s,CancellationToken cancel) {
    s.Validate();
+   if(s.IsWsl()){
+    local=true;Port=s.RemotePort;
+    await WslHost.Wake(s.WslDistro,cancel);
+    await Probe(cancel,true);
+    if(Agent!="disdockd")throw new Exception(L.T("Un autre programme que disdockd répond sur le port ","A program other than disdockd answers on port ")+Port+L.T(" de ce PC. Fermez-le ou changez le port de l’agent."," of this PC. Close it or change the agent port."));
+    return;
+   }
    string ssh=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"System32","OpenSSH","ssh.exe");
    if(!File.Exists(ssh)) throw new Exception(L.T("Le client OpenSSH Windows est absent. Installez « Client OpenSSH » dans les fonctionnalités facultatives Windows.","The Windows OpenSSH client is missing. Install “OpenSSH Client” in Windows optional features."));
    var listener=new TcpListener(IPAddress.Loopback,0); listener.Start(); Port=((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
@@ -89,11 +107,16 @@ namespace DockApp {
     process.Start();
     if(!Native.AssignProcessToJobObject(job,process.Handle)) throw new Exception(L.T("Windows n’a pas pu superviser le tunnel SSH. Relancez Disdock hors d’un environnement restreint.","Windows could not supervise the SSH tunnel. Start Disdock outside a restricted environment."));
     process.BeginErrorReadLine(); process.BeginOutputReadLine();
+    await Probe(cancel,false);
+   } catch { Dispose(); throw; }
+  }
+  // Attend que l'agent réponde (le tunnel SSH ou la machine WSL peut mettre quelques secondes à s'ouvrir).
+  async Task Probe(CancellationToken cancel,bool wsl) {
+   {
     using(var probe=new HttpClient(new HttpClientHandler {UseProxy=false,AllowAutoRedirect=false}) {Timeout=TimeSpan.FromSeconds(2)}) {
      for(int i=0;i<50;i++) {
       cancel.ThrowIfCancellationRequested();
-      if(!Alive) {process.WaitForExit(); throw new Exception(FriendlyError());}
-      try {
+      if(!Alive) {process.WaitForExit(); throw new Exception(FriendlyError());}      try {
        using(var response=await probe.GetAsync(BaseUrl+"/",cancel)) {
         if((int)response.StatusCode>=200&&(int)response.StatusCode<400){string body=response.Content==null?"":await response.Content.ReadAsStringAsync();Agent=body.Contains("\"name\":\"disdockd\"")?"disdockd":"pufferpanel";return;}
         throw new InvalidOperationException(L.T("Le tunnel répond, mais l’agent du serveur renvoie HTTP ","The tunnel answers, but the server agent returns HTTP ")+(int)response.StatusCode+".");
@@ -102,8 +125,9 @@ namespace DockApp {
       await Task.Delay(350,cancel);
      }
     }
+    if(wsl)throw new Exception(L.T("La machine WSL est démarrée, mais l’agent ne répond pas sur localhost:","The WSL machine is running, but the agent does not answer on localhost:")+Port+L.T(". Vérifiez le service dans Terminal (systemctl status disdockd) et que localhostForwarding n’est pas désactivé dans votre fichier .wslconfig.",". Check the service in Terminal (systemctl status disdockd) and that localhostForwarding is not turned off in your .wslconfig file."));
     throw new Exception(L.T("Le tunnel est ouvert, mais l’agent ne répond pas. Vérifiez le service (systemctl status disdockd) et le port distant dans Réglages.","The tunnel is open, but the agent does not answer. Check the service (systemctl status disdockd) and the remote port in Settings."));
-   } catch { Dispose(); throw; }
+   }
   }
   string FriendlyError() {
    string e;lock(errors)e=errors.ToString();

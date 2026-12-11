@@ -82,14 +82,21 @@ namespace DockApp {
     " -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "+
     s.User+"@"+s.Host+" "+Tunnel.Quote(command);
   }
+  // Commande sur l'hôte des bots : par SSH (serveur Linux) ou par wsl.exe (machine WSL de ce PC, en root).
+  public static ProcessStartInfo CommandInfo(Settings s,string command){
+   s.Validate();
+   if(s.IsWsl())return WslHost.CommandInfo(s.WslDistro,command);
+   return new ProcessStartInfo(Exe("ssh.exe"),Arguments(s,command));
+  }
   public static Task<RemoteResult> Run(Settings s,string command,Action<string> onLine,CancellationToken cancel,TimeSpan timeout){
-   s.Validate();return Process(Exe("ssh.exe"),Arguments(s,command),onLine,cancel,timeout);
+   return Exec(CommandInfo(s,command),onLine,cancel,timeout);
   }
 
-  static async Task<RemoteResult> Process(string exe,string args,Action<string> onLine,CancellationToken cancel,TimeSpan timeout){
-   if(!File.Exists(exe))throw new Exception(L.T("Le client OpenSSH de Windows est absent : Paramètres → Applications → Fonctionnalités facultatives → Client OpenSSH.","The Windows OpenSSH client is missing: Settings → Apps → Optional features → OpenSSH Client."));
+  static Task<RemoteResult> Process(string exe,string args,Action<string> onLine,CancellationToken cancel,TimeSpan timeout){return Exec(new ProcessStartInfo(exe,args),onLine,cancel,timeout);}
+  internal static async Task<RemoteResult> Exec(ProcessStartInfo info,Action<string> onLine,CancellationToken cancel,TimeSpan timeout){
+   if(!File.Exists(info.FileName))throw new Exception(info.FileName.EndsWith("wsl.exe",StringComparison.OrdinalIgnoreCase)?L.T("wsl.exe est absent de ce PC.","wsl.exe is missing on this PC."):L.T("Le client OpenSSH de Windows est absent : Paramètres → Applications → Fonctionnalités facultatives → Client OpenSSH.","The Windows OpenSSH client is missing: Settings → Apps → Optional features → OpenSSH Client."));
    var output=new StringBuilder();var result=new RemoteResult();
-   var info=new ProcessStartInfo(exe,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,RedirectStandardInput=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
+   info.UseShellExecute=false;info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;info.RedirectStandardInput=true;info.StandardOutputEncoding=Encoding.UTF8;info.StandardErrorEncoding=Encoding.UTF8;
    using(var p=new System.Diagnostics.Process{StartInfo=info,EnableRaisingEvents=true}){
     var done=new TaskCompletionSource<bool>();int open=2;
     DataReceivedEventHandler handler=(o,e)=>{

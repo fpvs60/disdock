@@ -61,7 +61,7 @@ namespace DockApp {
   readonly Border updateBanner=new Border{Background=Ui.Hex("#EAF3EC"),BorderBrush=Ui.Hex("#B9D8C4"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(14,10,10,10),Margin=new Thickness(0,0,0,14),Visibility=Visibility.Collapsed};
   readonly TextBlock updateText=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Ui.Hex("#21684F"),FontSize=12.5,VerticalAlignment=VerticalAlignment.Center};
   readonly StatusChip ssh=new StatusChip(L.T("SSH déconnecté","SSH disconnected")),api=new StatusChip(L.T("API déconnectée","API disconnected"));
-  readonly TextBlock serverHost=Ui.Small("");
+  readonly TextBlock serverHost=Ui.Small(""),serverAccess=Ui.Small(L.T("Accès privé par SSH","Private access over SSH"));
   internal StackPanel BarPath,BarChips;internal DockPanel Bar;
   readonly ColumnDefinition railCol=new ColumnDefinition{Width=new GridLength(200)};
   readonly Button connect;
@@ -115,7 +115,7 @@ namespace DockApp {
    DockPanel.SetDock(groups,Dock.Top);rail.Children.Add(groups);
    var bottom=new StackPanel{Margin=new Thickness(0,0,0,20)};
    bottom.Children.Add(NavButton("settings","⚙",L.T("Réglages","Settings")));
-   var server=new StackPanel();server.Children.Add(Ui.T(L.T("Serveur","Server"),12,"Text",true));server.Children.Add(serverHost);server.Children.Add(Ui.Small(L.T("Accès privé par SSH","Private access over SSH")));
+   var server=new StackPanel();server.Children.Add(Ui.T(L.T("Serveur","Server"),12,"Text",true));server.Children.Add(serverHost);server.Children.Add(serverAccess);
    bottom.Children.Add(new Border{Background=Ui.B("RailBox"),CornerRadius=new CornerRadius(11),Padding=new Thickness(12,11,12,11),Margin=new Thickness(0,14,0,12),Child=server});
    var version=Ui.Small("Disdock "+DeploymentManager.CurrentVersionShort);version.Margin=new Thickness(12,0,0,0);bottom.Children.Add(version);
    DockPanel.SetDock(bottom,Dock.Bottom);rail.Children.Add(bottom);
@@ -198,12 +198,13 @@ namespace DockApp {
   string lastError="";bool compactChips;
   void RenderAll(){
    bool on=Json.Bool(S,"connected"),connecting=Json.Bool(S,"connecting"),apiReady=Json.Bool(S,"apiReady");
-   string sshText=connecting?L.T("Connexion SSH…","Connecting SSH…"):on?L.T("SSH connecté","SSH connected"):L.T("SSH déconnecté","SSH disconnected");
+   bool wsl=Json.Str(S,"mode")=="wsl";
+   string sshText=wsl?(connecting?L.T("Démarrage de WSL…","Starting WSL…"):on?L.T("WSL connecté","WSL connected"):L.T("WSL déconnecté","WSL disconnected")):connecting?L.T("Connexion SSH…","Connecting SSH…"):on?L.T("SSH connecté","SSH connected"):L.T("SSH déconnecté","SSH disconnected");
    string apiText=apiReady?L.T("API connectée","API connected"):L.T("API déconnectée","API disconnected");
-   ssh.Set(compactChips?"SSH":sshText,connecting?"warn":on?"on":"off");api.Set(compactChips?"API":apiText,apiReady?"on":"off");
+   ssh.Set(compactChips?(wsl?"WSL":"SSH"):sshText,connecting?"warn":on?"on":"off");api.Set(compactChips?"API":apiText,apiReady?"on":"off");
    ssh.ToolTip=sshText;api.ToolTip=apiText;
    connect.Content=connecting?L.T("Annuler","Cancel"):on?L.T("Déconnecter","Disconnect"):L.T("Connecter","Connect");
-   serverHost.Text=Json.Str(S,"host");
+   serverHost.Text=Json.Str(S,"host");serverAccess.Text=wsl?L.T("Accès local, sans SSH","Local access, no SSH"):L.T("Accès privé par SSH","Private access over SSH");
    string err=Json.Str(S,"error");if(err!=lastError){lastError=err;if(err!="")ShowError(err);}
    foreach(var v in views.Values)v.Render();
   }

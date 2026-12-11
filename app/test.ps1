@@ -16,12 +16,12 @@ function Invoke-Suite($name,$main,$sources,$extra){
  if($LASTEXITCODE -ne 0){throw "$name tests failed"}
 }
 $io=@('/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
-Invoke-Suite 'Core' $null @('Core.cs','Setup.cs','Tests.cs') @()
-Invoke-Suite 'Controller' 'DockApp.IntegrationTests' @('Core.cs','Setup.cs','Controller.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','Tests.cs','IntegrationTests.cs') @('/r:System.Windows.Forms.dll')
-Invoke-Suite 'Explorer' 'DockApp.ExplorerTests' @('Core.cs','FileExplorer.cs','ExplorerTests.cs') @()
-Invoke-Suite 'Updates' 'DockApp.UpdateTests' @('Core.cs','Updates.cs','UpdateTests.cs') $io
-Invoke-Suite 'Features' 'DockApp.FeatureTests' @('Core.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','HostMonitor.cs','Updates.cs','TokenTests.cs','FeatureTests.cs') $io
-Invoke-Suite 'Operations' 'DockApp.OperationsTests' @('Core.cs','Setup.cs','Controller.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','Tests.cs','TokenTests.cs','OperationsTests.cs','FeatureTests.cs','HostMonitor.cs','Updates.cs') ($io+'/r:System.Windows.Forms.dll')
+Invoke-Suite 'Core' $null @('Core.cs','Setup.cs','Wsl.cs','Tests.cs') @()
+Invoke-Suite 'Controller' 'DockApp.IntegrationTests' @('Core.cs','Setup.cs','Wsl.cs','Controller.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','Tests.cs','IntegrationTests.cs') @('/r:System.Windows.Forms.dll')
+Invoke-Suite 'Explorer' 'DockApp.ExplorerTests' @('Core.cs','Setup.cs','Wsl.cs','FileExplorer.cs','ExplorerTests.cs') @()
+Invoke-Suite 'Updates' 'DockApp.UpdateTests' @('Core.cs','Setup.cs','Wsl.cs','Updates.cs','UpdateTests.cs') $io
+Invoke-Suite 'Features' 'DockApp.FeatureTests' @('Core.cs','Setup.cs','Wsl.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','HostMonitor.cs','Updates.cs','TokenTests.cs','FeatureTests.cs') $io
+Invoke-Suite 'Operations' 'DockApp.OperationsTests' @('Core.cs','Setup.cs','Wsl.cs','Controller.cs','FileExplorer.cs','BotTokens.cs','Operations.cs','TokenVerifier.cs','FileImports.cs','Tests.cs','TokenTests.cs','OperationsTests.cs','FeatureTests.cs','HostMonitor.cs','Updates.cs') ($io+'/r:System.Windows.Forms.dll')
 if($SkipUi){Write-Output 'UI verification skipped.';return}
 # Interface: every screen in French then in English (English labels are often longer).
 foreach($lang in 'fr','en'){
@@ -33,5 +33,5 @@ foreach($lang in 'fr','en'){
  if($dockProcess.ExitCode -ne 0){throw ("UI test process failed ($lang): "+(Get-Content -Raw $dockResults))}
  $dockData=Get-Content -Raw -LiteralPath $dockResults | ConvertFrom-Json
  foreach($dockSize in $dockData){if(-not $dockSize.result.ok){throw ("UI checks failed ($lang) at "+$dockSize.width+' : '+($dockSize.result.errors -join ' | '))}}
- Write-Output "PASS: WPF UI ($lang, 14 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in $dir."
+ Write-Output "PASS: WPF UI ($lang, 15 screens) at 1360, 1024, 800 and 720 pixels + functional checks; captures in $dir."
 }

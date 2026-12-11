@@ -61,6 +61,27 @@ namespace DockApp {
    string install=SetupScript.Install(new[]{"node","rust","evil;rm","node"});
    Check.True(install.Contains("--runtimes node,rust")&&!install.Contains("evil")&&install.Contains("sudo -n sh disdock-install.sh"),"install command only passes known runtimes");
    Check.True(SetupScript.AddClient("PC';reboot").Contains("-name 'Disdock PCreboot'"),"machine name cannot break the remote command");
+   // Hébergement sur ce PC (WSL2).
+   var wslSettings=new Settings{Mode="wsl",Host="",KeyPath=""};wslSettings.Validate();Check.True(wslSettings.IsWsl()&&wslSettings.WslDistro=="Disdock","WSL mode validates without host or key");
+   var oldSettings=new Settings{Mode="evil",Host="203.0.113.10",KeyPath=Path.GetTempFileName()};oldSettings.Validate();Check.True(!oldSettings.IsWsl(),"unknown mode falls back to SSH");File.Delete(oldSettings.KeyPath);
+   bool badDistro=false;try{new Settings{Mode="wsl",WslDistro="x y;rm"}.Validate();}catch{badDistro=true;}Check.True(badDistro,"invalid WSL distribution name rejected");
+   string wslScript="echo \"it's\" $HOME\ncd /tmp";string wslArgs=WslHost.Arguments("Disdock",wslScript);
+   var b64=System.Text.RegularExpressions.Regex.Match(wslArgs,@"echo ([A-Za-z0-9+/=]+) \| base64 -d").Groups[1].Value;
+   Check.True(wslArgs.StartsWith("-d Disdock -u root --cd ~ --exec /bin/bash -c \"bash <(echo ")&&wslArgs.EndsWith(" | base64 -d)\"")&&System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(b64))==wslScript,"WSL command passes the script intact, as root, without nested quotes");
+   Check.True(SshTools.CommandInfo(wslSettings,"true").FileName.EndsWith("wsl.exe")&&SshTools.CommandInfo(wslSettings,"true").EnvironmentVariables["WSL_UTF8"]=="1","WSL mode runs commands through wsl.exe in UTF-8");
+   Check.True(WslHost.KeepAliveArguments("Disdock").Contains("flock -n /run/disdock-keepalive.lock /bin/sleep infinity"),"keep-alive cannot run twice");
+   Check.True(WslHost.WslConf.Contains("systemd=true")&&WslHost.WslConf.Contains("[interop]\nenabled=false")&&WslHost.WslConf.Contains("[automount]\nenabled=false")&&WslHost.WslConf.Contains("default=root"),"WSL machine has systemd and no bridge to Windows drives or programs");
+   Check.True(WslHost.Distros(0,"Ubuntu\r\nDis\0dock\r\n\r\n").SequenceEqual(new[]{"Ubuntu","Disdock"})&&WslHost.Distros(-1,"Windows Subsystem for Linux has no installed distributions.").Count==0,"WSL distribution list parsed, errors ignored");
+   Check.True(WslHost.ParseVersion("WSL version: 2.6.1.0\nKernel version: 6.6.87.2-1")=="2.6.1.0"&&WslHost.ParseVersion("Version WSL : 2.4.13.0")=="2.4.13.0","WSL version parsed in English and French");
+   Check.True(WslHost.SaysNotInstalled("Le Sous-système Windows pour Linux n’est pas installé. Vous pouvez effectuer l’installation en exécutant « wsl.exe --install ».")&&!WslHost.SaysNotInstalled("Default Version: 2"),"missing WSL detected");
+   Check.True(WslHost.Explain("Error code: Wsl/Service/CreateInstance/CreateVm/HCS/HCS_E_HYPERV_NOT_INSTALLED").Contains("BIOS")&&WslHost.Explain("Default Version: 2")=="","virtualization error explained");
+   string catalog="{\"ModernDistributions\":{\"Ubuntu\":[{\"Name\":\"Ubuntu\",\"Amd64Url\":{\"Url\":\"https://releases.ubuntu.com/x.wsl\",\"Sha256\":\""+new string('1',64)+"\"}},{\"Name\":\"Ubuntu-24.04\",\"Amd64Url\":{\"Url\":\"https://releases.ubuntu.com/24.04.5/u-amd64.wsl\",\"Sha256\":\""+new string('A',64)+"\"},\"Arm64Url\":{\"Url\":\"https://cdimages.ubuntu.com/u-arm64.wsl\",\"Sha256\":\""+new string('b',64)+"\"}}]}}";
+   var amd=WslHost.ParseCatalog(catalog,"Ubuntu-24.04",false);var arm=WslHost.ParseCatalog(catalog,"Ubuntu-24.04",true);
+   Check.True(amd.Url.EndsWith("u-amd64.wsl")&&amd.Sha256==new string('a',64)&&arm.Url.EndsWith("u-arm64.wsl"),"Ubuntu 24.04 image and checksum read from the WSL catalog");
+   bool foreign=false;try{WslHost.ParseCatalog(catalog.Replace("https://releases.ubuntu.com/24.04.5","https://evil.example"),"Ubuntu-24.04",false);}catch{foreign=true;}
+   bool plain=false;try{WslHost.ParseCatalog(catalog.Replace("https://releases.ubuntu.com/24.04.5","http://releases.ubuntu.com/24.04.5"),"Ubuntu-24.04",false);}catch{plain=true;}
+   Check.True(foreign&&plain,"WSL image outside ubuntu.com or without HTTPS refused");
+   Check.True(WslHost.AutostartCommand(@"C:\Apps\Disdock\Disdock.exe")=="\"C:\\Apps\\Disdock\\Disdock.exe\" --wsl-keepalive","sign-in start command quoted");
    // Guide AWS : adresse EC2 collée, clé .pem retrouvée et rangée, IP publique.
    Check.True(SetupScript.NormalizeHost("ubuntu@ec2-3-91-12-7.compute-1.amazonaws.com",out u)=="ec2-3-91-12-7.compute-1.amazonaws.com"&&u=="ubuntu","EC2 public DNS accepted");
    var settingsDns=new Settings{Host="ec2-3-91-12-7.compute-1.amazonaws.com",User="ubuntu",SshPort=22,KeyPath=Path.GetTempFileName()};settingsDns.Validate();Check.True(true,"EC2 DNS name passes settings validation");File.Delete(settingsDns.KeyPath);

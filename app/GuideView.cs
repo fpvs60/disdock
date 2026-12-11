@@ -13,8 +13,8 @@ namespace DockApp {
  sealed class GuideView : View {
   public override string Title{get{return L.T("Bienvenue dans Disdock","Welcome to Disdock");}}
   public override string Subtitle{get{return L.T("Quelques minutes pour relier votre serveur et lancer votre premier bot.","A few minutes to link your server and run your first bot.");}}
-  static readonly string[] StepNames={L.T("Bienvenue","Welcome"),L.T("Serveur","Server"),L.T("Connexion SSH","SSH connection"),L.T("Agent","Agent"),L.T("C’est prêt","Ready")};
-  int step;bool ec2,connected,installed,busy;Dictionary<string,string> probe=new Dictionary<string,string>();
+  string[] StepNames{get{return new[]{L.T("Bienvenue","Welcome"),L.T("Serveur","Server"),wsl?L.T("Ce PC","This PC"):L.T("Connexion SSH","SSH connection"),L.T("Agent","Agent"),L.T("C’est prêt","Ready")};}}
+  int step;bool ec2,wsl,connected,installed,busy;Dictionary<string,string> probe=new Dictionary<string,string>();
   readonly WrapPanel steps=new WrapPanel{Margin=new Thickness(0,0,0,10)};
   readonly ContentControl body=new ContentControl();
   readonly Button back,next,skip;
@@ -27,7 +27,11 @@ namespace DockApp {
   readonly Dictionary<string,CheckBox> runtimes=new Dictionary<string,CheckBox>();
   readonly Button install;readonly TextBlock installResult=Ui.T("",12.5,"Secondary");
   readonly TextBox log=new TextBox{IsReadOnly=true,FontFamily=Ui.Mono,FontSize=11.5,Height=210,TextWrapping=TextWrapping.NoWrap,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Ui.Hex("#17211D"),Foreground=Ui.Hex("#D8E4DC"),BorderThickness=new Thickness(0),Padding=new Thickness(12,10,12,10)};
-  readonly RadioButton existing=new RadioButton{GroupName="server",IsChecked=true},create=new RadioButton{GroupName="server"};
+  readonly RadioButton existing=new RadioButton{GroupName="server",IsChecked=true},create=new RadioButton{GroupName="server"},onThisPc=new RadioButton{GroupName="server"};
+  // Sur ce PC : machine WSL2 préparée par Disdock.
+  readonly TextBox wslFolder=Ui.Input(WslHost.DefaultFolder);readonly CheckBox wslAuto=new CheckBox{Content=L.T("Démarrer mes bots à l’ouverture de session Windows","Start my bots when I sign in to Windows"),IsChecked=true};
+  readonly Button wslPrepare;readonly TextBlock wslResult=Ui.T("",12.5,"Secondary");FrameworkElement wslPage;CancellationTokenSource wslCancel;
+  readonly TextBox wslLog=new TextBox{Visibility=Visibility.Collapsed,IsReadOnly=true,FontFamily=Ui.Mono,FontSize=11.5,Height=150,TextWrapping=TextWrapping.NoWrap,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Ui.Hex("#17211D"),Foreground=Ui.Hex("#D8E4DC"),BorderThickness=new Thickness(0),Padding=new Thickness(12,10,12,10)};
   readonly FrameworkElement ec2Guide;internal readonly AwsGuide Aws;
   // Connexion automatique : clé retrouvée, attente du démarrage de l'instance, IP à autoriser.
   readonly TextBlock keyInfo=Ui.T("",12,"Secondary");readonly Button findKey,cancelWait,openSg;CancellationTokenSource waitCancel;
@@ -47,18 +51,27 @@ namespace DockApp {
    findKey=Ui.Btn(L.T("Retrouver ma clé","Find my key"),()=>{FindKey(true);return Task.FromResult(0);},"DkText");
    cancelWait=Ui.Btn(L.T("Arrêter d’attendre","Stop waiting"),()=>{if(waitCancel!=null)waitCancel.Cancel();return Task.FromResult(0);},"DkText");cancelWait.Visibility=Visibility.Collapsed;
    openSg=Ui.Btn(L.T("Groupes de sécurité AWS ↗","AWS security groups ↗"),()=>Open("https://us-east-1.console.aws.amazon.com/ec2/home?region=us-east-1#SecurityGroups:"),"DkText");openSg.Visibility=Visibility.Collapsed;
-   existing.Checked+=(o,e)=>{ec2=false;Refresh();};create.Checked+=(o,e)=>{ec2=true;Refresh();};
+   onThisPc.Content=Choice(L.T("Sur ce PC Windows (WSL2)","On this Windows PC (WSL2)"),L.T("Gratuit, rien à louer : Disdock installe un Ubuntu léger dans Windows (WSL2) et vos bots y tournent tant que le PC est allumé et votre session ouverte. Idéal pour essayer ou pour un PC qui reste allumé.","Free, nothing to rent: Disdock installs a light Ubuntu inside Windows (WSL2) and your bots run there while the PC is on and you are signed in. Great to try it out or for a PC that stays on."));
+   existing.Checked+=(o,e)=>{ec2=false;SetWsl(false);};create.Checked+=(o,e)=>{ec2=true;SetWsl(false);};onThisPc.Checked+=(o,e)=>{ec2=false;SetWsl(true);};
+   wslPrepare=Ui.Btn(L.T("Préparer ce PC","Prepare this PC"),PrepareWsl,"DkPrimary");
+   var folderBrowse=Ui.Btn(L.T("Parcourir","Browse"),()=>{using(var d=new System.Windows.Forms.FolderBrowserDialog{Description=L.T("Dossier vide pour la machine WSL de Disdock (4 Go libres au moins)","Empty folder for the Disdock WSL machine (at least 4 GB free)")})if(d.ShowDialog(Main.Owner32)==System.Windows.Forms.DialogResult.OK)wslFolder.Text=System.IO.Path.Combine(d.SelectedPath,"Disdock-WSL");return Task.FromResult(0);});
+   var folderRow=new DockPanel();DockPanel.SetDock(folderBrowse,Dock.Right);folderBrowse.Margin=new Thickness(10,0,0,0);folderRow.Children.Add(folderBrowse);folderRow.Children.Add(wslFolder);wslFolder.FontFamily=Ui.Mono;
+   wslPage=Card(L.T("Préparer ce PC","Prepare this PC"),Ui.Stack(12,
+    Ui.T(L.T("Disdock vérifie WSL (et l’installe si besoin, avec votre accord administrateur), télécharge Ubuntu 24.04 LTS depuis le catalogue officiel de Microsoft en vérifiant son empreinte SHA-256, puis crée une machine « Disdock » avec systemd. Elle est isolée de Windows : ni vos disques ni vos programmes Windows ne sont accessibles aux bots.","Disdock checks WSL (and installs it if needed, with your administrator approval), downloads Ubuntu 24.04 LTS from Microsoft’s official catalog and checks its SHA-256, then creates a “Disdock” machine with systemd. It is isolated from Windows: bots cannot reach your drives or Windows programs."),12.5,"Secondary"),
+    Ui.Field(L.T("Dossier de la machine (environ 2 Go, puis la taille de vos bots)","Machine folder (about 2 GB, plus your bots)"),folderRow),wslAuto,
+    Ui.Small(L.T("Pré-requis : Windows 10 (2004 ou plus) ou Windows 11, virtualisation activée dans le BIOS. Les bots s’arrêtent quand le PC s’éteint ou se met en veille.","Requirements: Windows 10 (2004 or later) or Windows 11, virtualization enabled in the BIOS. Bots stop when the PC shuts down or sleeps.")),
+    Ui.Row(wslPrepare),wslResult,wslLog));
 
    pages[0]=Card(L.T("Ce que fait Disdock","What Disdock does"),Ui.Stack(10,
     Ui.T(L.T("Disdock fait tourner vos bots Discord sur votre propre serveur Linux, chacun isolé dans son service, et vous les pilotez d’ici : console, fichiers, token, modèles prêts à l’emploi et déploiement automatique depuis GitHub.","Disdock runs your Discord bots on your own Linux server, each isolated in its own service, and you drive them from here: console, files, token, ready-made templates and automatic deployment from GitHub."),13,"Text"),
     Ui.H2(L.T("Le guide en 4 étapes","The guide in 4 steps")),
-    Bullet("1",L.T("Choisir ou créer le serveur (une instance AWS EC2 par exemple).","Choose or create the server (an AWS EC2 instance for example).")),
-    Bullet("2",L.T("Vous y connecter en SSH avec votre clé .pem : rien d’autre n’est ouvert sur internet.","Connect to it over SSH with your .pem key: nothing else is opened to the internet.")),
+    Bullet("1",L.T("Choisir où tournent les bots : un serveur Linux (une instance AWS EC2 par exemple) ou ce PC Windows avec WSL2.","Choose where the bots run: a Linux server (an AWS EC2 instance for example) or this Windows PC with WSL2.")),
+    Bullet("2",L.T("S’y connecter : en SSH avec votre clé .pem, ou en préparant ce PC. Rien d’autre n’est ouvert sur internet.","Connect to it: over SSH with your .pem key, or by preparing this PC. Nothing else is opened to the internet.")),
     Bullet("3",L.T("Installer l’agent disdockd en un clic, avec les langages de vos bots.","Install the disdockd agent in one click, with your bots’ languages.")),
     Bullet("4",L.T("Créer votre premier bot depuis un modèle.","Create your first bot from a template.")),
     Ui.Small(L.T("Vos réglages et secrets restent chiffrés sur ce compte Windows. Vous pourrez rouvrir ce guide depuis Réglages.","Your settings and secrets stay encrypted on this Windows account. You can reopen this guide from Settings."))));
 
-   pages[1]=Ui.Stack(12,Card(L.T("Votre serveur","Your server"),Ui.Stack(8,existing,create)),ec2Guide);
+   pages[1]=Ui.Stack(12,Card(L.T("Où tourneront vos bots ?","Where will your bots run?"),Ui.Stack(8,existing,create,onThisPc)),ec2Guide);
 
    var keyBrowse=Ui.Btn(L.T("Parcourir","Browse"),()=>{using(var d=new System.Windows.Forms.OpenFileDialog{Filter=L.T("Clé SSH (*.pem)|*.pem|Tous les fichiers|*.*","SSH key (*.pem)|*.pem|All files|*.*")})if(d.ShowDialog(Main.Owner32)==System.Windows.Forms.DialogResult.OK)key.Text=d.FileName;return Task.FromResult(0);});
    var keyRow=new DockPanel();DockPanel.SetDock(keyBrowse,Dock.Right);keyBrowse.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(keyBrowse);DockPanel.SetDock(findKey,Dock.Right);findKey.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(findKey);keyRow.Children.Add(key);
@@ -73,7 +86,7 @@ namespace DockApp {
    foreach(var r in new[]{new[]{"git","Git",L.T("déploiement GitHub","GitHub deploy")},new[]{"node","Node.js",L.T("JavaScript et TypeScript","JavaScript and TypeScript")},new[]{"python","Python","discord.py"},new[]{"go","Go","discordgo"},new[]{"rust","Rust",L.T("compilation longue","long builds")}}){
     var cb=new CheckBox{Content=r[1]+" · "+r[2],IsChecked=r[0]=="git"||r[0]=="node",Margin=new Thickness(0,0,18,6)};runtimes[r[0]]=cb;rtRow.Children.Add(cb);}
    pages[3]=Card(L.T("Installer l’agent disdockd","Install the disdockd agent"),Ui.Stack(12,
-    Ui.T(L.T("Disdock lance par SSH le script d’installation publié sur GitHub (binaire vérifié par empreinte SHA-256), installe les langages choisis avec le gestionnaire de paquets du serveur, puis enregistre ici l’identifiant et le secret de l’agent. Le secret n’est jamais affiché.","Disdock runs over SSH the install script published on GitHub (binary checked by SHA-256), installs the chosen languages with the server package manager, then saves the agent id and secret here. The secret is never shown."),12.5,"Secondary"),
+    Ui.T(L.T("Disdock lance sur le serveur (ou dans la machine WSL) le script d’installation publié sur GitHub (binaire vérifié par empreinte SHA-256), installe les langages choisis avec son gestionnaire de paquets, puis enregistre ici l’identifiant et le secret de l’agent. Le secret n’est jamais affiché.","Disdock runs on the server (or in the WSL machine) the install script published on GitHub (binary checked by SHA-256), installs the chosen languages with its package manager, then saves the agent id and secret here. The secret is never shown."),12.5,"Secondary"),
     Ui.T(L.T("Langages à installer sur le serveur","Languages to install on the server"),12.5,"Text",true),rtRow,Ui.Row(install),installResult,log));
 
    pages[4]=Card(L.T("Votre serveur est prêt","Your server is ready"),Ui.Stack(10,
@@ -108,7 +121,10 @@ namespace DockApp {
   }
 
   internal int Step{get{return step;}}
-  internal void Go(int n){step=Math.Max(0,Math.Min(4,n));body.Content=pages[step];if(step==2&&Main!=null&&!Main.Testing)FindKey(false);Refresh();}
+  internal void Go(int n){step=Math.Max(0,Math.Min(4,n));body.Content=step==2&&wsl?wslPage:pages[step];if(step==2&&!wsl&&Main!=null&&!Main.Testing)FindKey(false);Refresh();}
+  void SetWsl(bool on){if(wsl!=on){wsl=on;connected=installed=false;probe.Clear();}if(Main!=null&&!Main.Testing&&!busy)Ui.Run(()=>Main.Call("hostingMode",new Dictionary<string,object>{{"mode",on?"wsl":"ssh"}}));Refresh();}
+  // Auto-test : affiche l'option « Sur ce PC » ou revient à l'exemple EC2.
+  internal void Local(bool on){busy=true;if(on)onThisPc.IsChecked=true;else create.IsChecked=true;busy=false;}
   void Refresh(){
    steps.Children.Clear();
    for(int i=0;i<StepNames.Length;i++){
@@ -124,12 +140,13 @@ namespace DockApp {
    // Pendant le guide AWS, son propre bouton mène la marche ; celui-ci sert à qui a déjà son instance.
    bool awsOpen=step==1&&ec2&&!Aws.Complete;
    next.Style=Ui.S(awsOpen?"DkButton":"DkPrimary");next.Content=awsOpen?L.T("J’ai déjà mon instance →","I already have my instance →"):L.T("Continuer →","Continue →");
-   test.IsEnabled=install.IsEnabled=findKey.IsEnabled=!busy;back.IsEnabled=!busy;
+   test.IsEnabled=install.IsEnabled=findKey.IsEnabled=wslPrepare.IsEnabled=wslFolder.IsEnabled=wslAuto.IsEnabled=!busy;back.IsEnabled=!busy;
    install.Content=probe.ContainsKey("AGENT")&&probe["AGENT"]!="none"?L.T("Mettre à jour l’agent et créer un accès pour ce PC","Update the agent and create an access for this PC"):L.T("Installer l’agent","Install the agent");
   }
 
   // Valeurs saisies, sous forme de réglages vérifiés.
   Settings Build(){
+   if(wsl){var w=Main.Controller.Config.Clone();w.Mode="wsl";w.WslDistro=WslHost.DefaultDistro;w.RemotePort=7745;w.Validate();return w;}
    string u;string h=SetupScript.NormalizeHost(host.Text,out u);if(u!="")user.Text=u;host.Text=h;
    int p;if(!int.TryParse(port.Text.Trim(),out p))p=0;
    var s=Main.Controller.Config.Clone();s.Host=h;s.User=user.Text.Trim();s.SshPort=p;s.KeyPath=key.Text.Trim().Trim('"');s.RemotePort=7745;
@@ -137,6 +154,32 @@ namespace DockApp {
   }
   void Log(string line){if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(()=>Log(line)));return;}log.AppendText(SetupScript.Display(line)+"\n");log.ScrollToEnd();}
   System.Windows.Threading.Dispatcher Dispatcher{get{return Root.Dispatcher;}}
+  void WslLog(string line){if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(()=>WslLog(line)));return;}wslLog.Visibility=Visibility.Visible;wslLog.AppendText(TextSafety.CleanConsole(WslHost.Clean(line))+"\n");wslLog.ScrollToEnd();}
+  void WslStatus(string text){if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(()=>WslStatus(text)));return;}wslResult.Foreground=Ui.B("Secondary");wslResult.Text=text;}
+
+  // Sur ce PC : WSL, machine Ubuntu « Disdock », systemd, puis passage à l'installation de l'agent.
+  async Task PrepareWsl(){
+   busy=true;connected=false;wslLog.Clear();Refresh();wslCancel=new CancellationTokenSource();
+   try{
+    string folder=wslFolder.Text.Trim().Trim('"');
+    var setup=new WslSetup{Folder=folder,Autostart=wslAuto.IsChecked==true,Exe=System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName,Log=WslLog,Status=WslStatus};
+    string outcome=await setup.Run(wslCancel.Token);
+    if(outcome=="needs-wsl"){
+     if(!Dialogs.Confirm(Main,L.T("Installer WSL ?","Install WSL?"),L.T("WSL (le sous-système Windows pour Linux) n’est pas installé. Disdock va lancer « wsl --install --no-distribution » dans une fenêtre administrateur (Windows vous demandera l’autorisation).\n\nUn redémarrage de Windows est souvent nécessaire ensuite : rouvrez alors Disdock, le guide reprendra ici.","WSL (Windows Subsystem for Linux) is not installed. Disdock will run “wsl --install --no-distribution” in an administrator window (Windows will ask for permission).\n\nA Windows restart is often needed afterwards: then open Disdock again, the guide resumes here."))){WslStatus(L.T("WSL n’a pas été installé.","WSL was not installed."));return;}
+     WslStatus(L.T("Installation de WSL (fenêtre administrateur)…","Installing WSL (administrator window)…"));WslLog("wsl --install --no-distribution");
+     int code=await WslHost.Elevated("--install --no-distribution");WslLog("code "+code);
+     outcome=code==0?await setup.Run(wslCancel.Token):"reboot";
+     if(outcome=="needs-wsl")outcome="reboot";
+    }
+    if(outcome=="reboot"){wslResult.Foreground=Ui.B("Primary");wslResult.Text=L.T("WSL est installé. Redémarrez Windows, puis rouvrez Disdock et cliquez à nouveau sur « Préparer ce PC ».","WSL is installed. Restart Windows, then open Disdock again and click “Prepare this PC” again.");return;}
+    WslStatus(L.T("Vérification de la machine…","Checking the machine…"));
+    var r=await SshTools.Run(Build(),SetupScript.Probe,WslLog,CancellationToken.None,TimeSpan.FromSeconds(90));
+    if(!r.Ok)throw new Exception(L.T("La machine WSL ne répond pas : ","The WSL machine does not answer: ")+WslHost.Clean(r.Output).Trim());
+    probe=SetupScript.ParseProbe(r.Output);ShowProbe();wslResult.Foreground=sshResult.Foreground;wslResult.Text=connected?L.T("Ce PC est prêt : machine WSL « Disdock » démarrée avec systemd.","This PC is ready: the “Disdock” WSL machine is running with systemd."):sshResult.Text;
+    if(connected&&!Main.Testing){await Task.Delay(1500);if(step==2){busy=false;Go(3);}}
+   }catch(Exception ex){string why=WslHost.Explain(ex.Message);wslResult.Foreground=Ui.B("Danger");wslResult.Text=why!=""&&!ex.Message.StartsWith(why)?why+"\n\n"+ex.Message:ex.Message;}
+   finally{busy=false;Refresh();}
+  }
 
   // Rend la clé utilisable par SSH sans manipulation : copie dans ~/.ssh/disdock, droits réservés.
   async Task SecureKey(){
@@ -236,7 +279,7 @@ namespace DockApp {
      var r2=await SshTools.Run(s,SetupScript.AddClient(Environment.MachineName),Log,CancellationToken.None,TimeSpan.FromMinutes(2));
      if(!r2.Ok||!SetupScript.ParseCredentials(r2.Output,out id,out secret))throw new Exception(L.T("L’agent n’a pas fourni d’identifiants. Voyez le journal ci-dessous.","The agent gave no credentials. See the log below."));
     }
-    var values=new Dictionary<string,object>{{"host",s.Host},{"user",s.User},{"keyPath",s.KeyPath},{"clientId",id},{"secret",secret},{"sshPort",s.SshPort},{"remotePort",7745},{"autoConnect",true},{"clearSecret",false}};
+    var values=new Dictionary<string,object>{{"host",s.Host},{"user",s.User},{"keyPath",s.KeyPath},{"clientId",id},{"secret",secret},{"sshPort",s.SshPort},{"remotePort",7745},{"autoConnect",true},{"clearSecret",false},{"mode",s.Mode},{"wslDistro",s.WslDistro}};
     await Main.Call("settings",values);
     installed=true;installResult.Foreground=Ui.B("Primary");installResult.Text=L.T("Agent installé et accès enregistré dans Disdock.","Agent installed and access saved in Disdock.");
    }catch(Exception ex){installResult.Foreground=Ui.B("Danger");installResult.Text=ex.Message;}
@@ -250,6 +293,7 @@ namespace DockApp {
   }
 
   public override void Shown(){
+   if(!busy&&!Main.Testing&&Main.Controller.Config.IsWsl()&&onThisPc.IsChecked!=true){busy=true;onThisPc.IsChecked=true;busy=false;}
    if(host.Text==""&&!busy){var c=Main.Controller.Config;if(c.Host!="127.0.0.1"&&c.Host!=""){host.Text=c.Host;user.Text=c.User;port.Text=c.SshPort.ToString();key.Text=c.KeyPath;}}
    Refresh();
   }

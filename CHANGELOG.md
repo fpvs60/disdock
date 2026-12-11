@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **Bots on this Windows PC (WSL2)**, a third choice in the setup guide for people without a Linux server: Disdock installs WSL if needed (administrator window, then restart), downloads Ubuntu 24.04 LTS from Microsoft's official WSL catalog and checks its SHA-256, creates an isolated `Disdock` WSL machine with systemd (Windows drives not mounted, no Windows interop), installs `disdockd` in it and connects on localhost without SSH. The machine stays up when the app is closed and restarts at Windows sign-in (optional). Settings can remove it. Guide: `docs/windows-wsl.md`, `docs/fr/windows-wsl.md`.
 - **Root terminal** in a new Hosting section: run commands on the server over SSH, as root (sudo) by default, with live output, exit code and duration, the current folder kept between commands, history (Up/Down), Stop (Ctrl+C) and shortcuts (bot status, agent log, memory and disk, top processes, PufferPanel). Risky commands (reboot or shutdown, deleting system folders, writing to disks, stopping SSH or the agent) ask for confirmation. Plain commands only: no full-screen programs.
 
 ## 1.1.0 — 2026-12-08
