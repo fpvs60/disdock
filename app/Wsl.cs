@@ -18,7 +18,7 @@ namespace DockApp {
  // tournent systemd, disdockd et les bots. Disdock la pilote avec wsl.exe (en root) et joint l'agent
  // sur 127.0.0.1:7745 grâce au relais localhost de WSL2 : rien n'est ouvert sur le réseau.
  public sealed class WslState {
-  public bool Present,Installed,Modern,Registered;public string Version="";
+  public bool Present,Installed,Modern,Registered,NoVirtualization;public string Version="";
  }
  public sealed class WslImage {
   public string Url="",Sha256="";
@@ -62,6 +62,8 @@ namespace DockApp {
 
   public static string Clean(string text){return (text??"").Replace("\0","");}
   public static bool SaysNotInstalled(string output){string o=Clean(output);return o.Contains("wsl.exe --install")||o.Contains("wsl --install")||o.IndexOf("not installed",StringComparison.OrdinalIgnoreCase)>=0||o.IndexOf("n’est pas installé",StringComparison.OrdinalIgnoreCase)>=0||o.IndexOf("n'est pas installé",StringComparison.OrdinalIgnoreCase)>=0;}
+  // WSL est là mais ne peut pas lancer de machine : virtualisation coupée dans le BIOS ou composant Windows absent.
+  public static bool NeedsVirtualization(string output){string o=Clean(output);return o.IndexOf("aka.ms/enablevirtualization",StringComparison.OrdinalIgnoreCase)>=0||o.Contains("HCS_E_HYPERV_NOT_INSTALLED")||o.Contains("0x80370102");}
   public static List<string> Distros(int exitCode,string output){
    if(exitCode!=0)return new List<string>();
    return Clean(output).Split('\n').Select(x=>x.Trim()).Where(x=>x!=""&&ValidName(x)).ToList();
@@ -70,11 +72,12 @@ namespace DockApp {
 
   public static async Task<WslState> Probe(string distro,CancellationToken cancel){
    var st=new WslState{Present=File.Exists(Exe)};if(!st.Present)return st;
-   var status=await Wsl("--status",TimeSpan.FromSeconds(60),cancel);
-   st.Installed=status.ExitCode==0&&!SaysNotInstalled(status.Output);if(!st.Installed)return st;
-   // « wsl --version » n'existe que dans WSL du Microsoft Store (celui qui gère systemd).
+   // « wsl --version » ne répond que si WSL du Microsoft Store (celui qui gère systemd) est installé.
    var version=await Wsl("--version",TimeSpan.FromSeconds(30),cancel);
    st.Version=version.ExitCode==0?ParseVersion(version.Output):"";st.Modern=st.Version!="";
+   var status=await Wsl("--status",TimeSpan.FromSeconds(60),cancel);
+   st.NoVirtualization=NeedsVirtualization(status.Output);
+   st.Installed=st.Modern||(status.ExitCode==0&&!SaysNotInstalled(status.Output));if(!st.Installed)return st;
    var list=await Wsl("--list --quiet",TimeSpan.FromSeconds(30),cancel);
    st.Registered=Distros(list.ExitCode,list.Output).Any(x=>string.Equals(x,distro,StringComparison.OrdinalIgnoreCase));
    return st;
@@ -193,6 +196,7 @@ namespace DockApp {
     if(!st.Modern)return "reboot";
    }
    Log("WSL "+st.Version);
+   if(st.NoVirtualization)throw new Exception(WslHost.Explain("HCS_E_HYPERV_NOT_INSTALLED"));
    if(!st.Registered){
     if(Folder.IndexOf('"')>=0||!Path.IsPathRooted(Folder))throw new Exception(L.T("Dossier d’installation invalide.","Invalid install folder."));
     Directory.CreateDirectory(Folder);
