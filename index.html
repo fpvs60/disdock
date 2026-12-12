@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disdock — Run your Discord bots on your own server</title>
+<meta name="description" content="Disdock is a free, open-source Windows app to run, deploy and monitor your Discord bots on your own Linux server: sandboxed bots, ready-made templates, deploy from GitHub with automatic rollback.">
+<meta property="og:title" content="Disdock — Run your Discord bots on your own server">
+<meta property="og:description" content="Free, open-source Windows app: sandboxed bots on your own server, templates in 5 languages, deploy from GitHub with automatic rollback.">
+<meta property="og:image" content="https://fpvs60.github.io/disdock/assets/en/console.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>
+ // Language before first paint: saved choice, otherwise the browser language (French or English).
+ (function(){var l=localStorage.getItem("disdock-lang");if(l!=="fr"&&l!=="en")l=(navigator.language||"en").toLowerCase().indexOf("fr")===0?"fr":"en";document.documentElement.setAttribute("data-lang",l);document.documentElement.lang=l;})();
+</script>
+</head>
+<body>
+
+<header class="top">
+ <div class="wrap top-in">
+  <a class="brand" href="#"><span class="logo">d.</span><span>Disdock</span></a>
+  <nav class="links">
+   <a href="#how"><span lang="en">How it works</span><span lang="fr">Fonctionnement</span></a>
+   <a href="#features"><span lang="en">Features</span><span lang="fr">Fonctions</span></a>
+   <a href="#install"><span lang="en">Install</span><span lang="fr">Installer</span></a>
+   <a href="#faq">FAQ</a>
+   <a href="https://github.com/fpvs60/disdock">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+   <button type="button" data-set-lang="fr">FR</button><button type="button" data-set-lang="en">EN</button>
+  </div>
+ </div>
+</header>
+
+<main>
+
+<section class="hero">
+ <div class="wrap hero-in">
+  <div class="hero-text">
+   <p class="eyebrow"><span lang="en">Free · open source · Windows</span><span lang="fr">Gratuit · open source · Windows</span></p>
+   <h1><span lang="en">Your Discord bots, on your own server, from one app.</span><span lang="fr">Vos bots Discord, sur votre serveur, depuis une seule app.</span></h1>
+   <p class="lead"><span lang="en">Disdock installs a small agent on your Linux server and runs each bot in its own sandbox. Start from a template, deploy from GitHub, watch the console — no panel to expose, no Docker to learn.</span><span lang="fr">Disdock installe un petit agent sur votre serveur Linux et fait tourner chaque bot dans son propre bac à sable. Partez d’un modèle, déployez depuis GitHub, suivez la console — aucun panneau à exposer, pas de Docker à apprendre.</span></p>
+   <div class="cta">
+    <a class="btn primary" href="https://github.com/fpvs60/disdock/releases/latest/download/Disdock-Windows-x64.zip"><span lang="en">Download for Windows</span><span lang="fr">Télécharger pour Windows</span></a>
+    <a class="btn" href="https://github.com/fpvs60/disdock"><span lang="en">View on GitHub</span><span lang="fr">Voir sur GitHub</span></a>
+   </div>
+   <p class="small" id="version"><span lang="en">Windows 10/11 · MIT license</span><span lang="fr">Windows 10/11 · licence MIT</span></p>
+  </div>
+  <figure class="shot hero-shot">
+   <img lang="en" src="assets/en/console.png" width="1344" height="860" loading="lazy" alt="Disdock: list of bots with their memory and CPU, and the live console of the selected bot">
+   <img lang="fr" src="assets/fr/console.png" width="1344" height="860" loading="lazy" alt="Disdock : liste des bots avec leur mémoire et leur CPU, et la console en direct du bot sélectionné">
+  </figure>
+ </div>
+</section>
+
+<section id="how" class="band">
+ <div class="wrap">
+  <h2><span lang="en">How it works</span><span lang="fr">Comment ça marche</span></h2>
+  <p class="intro"><span lang="en">The app talks to the agent through an SSH tunnel. Nothing listens on the internet except SSH.</span><span lang="fr">L’app parle à l’agent par un tunnel SSH. Rien n’écoute sur internet, à part SSH.</span></p>
+  <div class="flow" role="img" aria-label="Windows PC with Disdock, SSH tunnel, Linux server with the disdockd agent, one sandboxed service per bot">
+   <div class="node">
+    <div class="node-title"><span lang="en">Your Windows PC</span><span lang="fr">Votre PC Windows</span></div>
+    <div class="node-body">Disdock.exe</div>
+    <ul><li lang="en">Secrets encrypted for your account</li><li lang="fr">Secrets chiffrés pour votre compte</li></ul>
+   </div>
+   <div class="arrow"><span>SSH</span></div>
+   <div class="node server">
+    <div class="node-title"><span lang="en">Your Linux server</span><span lang="fr">Votre serveur Linux</span></div>
+    <div class="node-body">disdockd <small>127.0.0.1:7745</small></div>
+    <div class="bots">
+     <div class="bot">bot A</div><div class="bot">bot B</div><div class="bot">bot C</div>
+    </div>
+    <ul><li lang="en">One Linux user and one locked-down service per bot</li><li lang="fr">Un utilisateur Linux et un service verrouillé par bot</li></ul>
+   </div>
+   <div class="arrow dim"><span>git</span></div>
+   <div class="node">
+    <div class="node-title">GitHub</div>
+    <div class="node-body"><span lang="en">your repository</span><span lang="fr">votre dépôt</span></div>
+    <ul><li lang="en">Checked every 20 s</li><li lang="fr">Vérifié toutes les 20 s</li></ul>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section id="features">
+ <div class="wrap">
+  <h2><span lang="en">Everything a bot needs, nothing to expose</span><span lang="fr">Tout ce qu’il faut à un bot, rien à exposer</span></h2>
+  <div class="grid">
+   <article class="card"><h3><span lang="en">Sandboxed bots</span><span lang="fr">Bots isolés</span></h3><p lang="en">Each bot runs as its own Linux user in a hardened systemd service: read-only system, memory and CPU caps, no access to other bots. Its token sits in a root-only file.</p><p lang="fr">Chaque bot tourne sous son propre utilisateur Linux, dans un service systemd durci : système en lecture seule, plafonds mémoire et CPU, aucun accès aux autres bots. Son token est dans un fichier lisible par root seulement.</p></article>
+   <article class="card"><h3><span lang="en">Templates in 5 languages</span><span lang="fr">Modèles en 5 langages</span></h3><p lang="en">Node.js, TypeScript, Python, Go and Rust bots with slash commands, ready to start. Disdock tells you if a language is missing on the server.</p><p lang="fr">Bots Node.js, TypeScript, Python, Go et Rust avec commandes slash, prêts à démarrer. Disdock vous dit si un langage manque sur le serveur.</p></article>
+   <article class="card"><h3><span lang="en">Deploy from GitHub</span><span lang="fr">Déploiement depuis GitHub</span></h3><p lang="en">Link a branch: every new commit — yours or a coding agent’s — is installed and restarted. A failed install or a crash puts the previous version back automatically.</p><p lang="fr">Liez une branche : chaque nouveau commit — le vôtre ou celui d’un agent de code — est installé et redémarré. Une installation ratée ou un plantage remet automatiquement la version précédente.</p></article>
+   <article class="card"><h3><span lang="en">Guided setup</span><span lang="fr">Installation guidée</span></h3><p lang="en">A step-by-step guide creates your AWS server (or uses one you have), checks its SSH identity, installs the agent and the languages in one click.</p><p lang="fr">Un guide pas à pas crée votre serveur AWS (ou utilise le vôtre), vérifie son identité SSH, installe l’agent et les langages en un clic.</p></article>
+   <article class="card"><h3><span lang="en">Console, files, monitoring</span><span lang="fr">Console, fichiers, supervision</span></h3><p lang="en">Live logs with filters, a file explorer with automatic backups, the server CPU, memory, disk, network and processes in real time.</p><p lang="fr">Logs en direct avec filtres, explorateur de fichiers avec sauvegardes automatiques, CPU, mémoire, disque, réseau et processus du serveur en temps réel.</p></article>
+   <article class="card"><h3><span lang="en">Updates that check themselves</span><span lang="fr">Mises à jour vérifiées</span></h3><p lang="en">New versions show up in the app. Each download is checked against the SHA-256 published by GitHub, and the previous version comes back if the new one fails to start.</p><p lang="fr">Les nouvelles versions s’annoncent dans l’app. Chaque téléchargement est vérifié par l’empreinte SHA-256 publiée par GitHub, et la version précédente revient si la nouvelle ne démarre pas.</p></article>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2><span lang="en">See it</span><span lang="fr">En images</span></h2>
+  <div class="tabs" role="tablist">
+   <button role="tab" data-shot="console" aria-selected="true"><span lang="en">Bots &amp; console</span><span lang="fr">Bots et console</span></button>
+   <button role="tab" data-shot="new-bot"><span lang="en">New bot</span><span lang="fr">Nouveau bot</span></button>
+   <button role="tab" data-shot="deploy-panel"><span lang="en">GitHub deploy</span><span lang="fr">Déploiement GitHub</span></button>
+   <button role="tab" data-shot="files"><span lang="en">Files</span><span lang="fr">Fichiers</span></button>
+   <button role="tab" data-shot="monitor"><span lang="en">Server</span><span lang="fr">Serveur</span></button>
+   <button role="tab" data-shot="guide-1"><span lang="en">Setup guide</span><span lang="fr">Guide d’installation</span></button>
+  </div>
+  <figure class="shot gallery">
+   <img id="shot-en" lang="en" src="assets/en/console.png" width="1344" height="860" alt="Disdock screenshot" loading="lazy">
+   <img id="shot-fr" lang="fr" src="assets/fr/console.png" width="1344" height="860" alt="Capture de Disdock" loading="lazy">
+  </figure>
+ </div>
+</section>
+
+<section>
+ <div class="wrap">
+  <h2><span lang="en">Start from a template</span><span lang="fr">Partez d’un modèle</span></h2>
+  <div class="langs">
+   <div class="tpl"><b>Node.js</b><span>discord.js 14</span></div>
+   <div class="tpl"><b>TypeScript</b><span>discord.js 14</span></div>
+   <div class="tpl"><b>Python</b><span>discord.py 2</span></div>
+   <div class="tpl"><b>Go</b><span>discordgo</span></div>
+   <div class="tpl"><b>Rust</b><span>serenity</span></div>
+  </div>
+  <p class="intro"><span lang="en">Each template has <code>/ping</code> and <code>/about</code>, reads its token from Disdock and stops cleanly. Or bring your own code with a <code>disdock.json</code>.</span><span lang="fr">Chaque modèle a <code>/ping</code> et <code>/about</code>, lit son token depuis Disdock et s’arrête proprement. Ou apportez votre code avec un <code>disdock.json</code>.</span></p>
+ </div>
+</section>
+
+<section id="install" class="band">
+ <div class="wrap">
+  <h2><span lang="en">Up and running in three steps</span><span lang="fr">En route en trois étapes</span></h2>
+  <ol class="steps">
+   <li><h3><span lang="en">Download</span><span lang="fr">Téléchargez</span></h3><p lang="en">Unzip <code>Disdock-Windows-x64.zip</code> anywhere and run <code>Disdock.exe</code>. Nothing else to install on Windows 10/11.</p><p lang="fr">Décompressez <code>Disdock-Windows-x64.zip</code> où vous voulez et lancez <code>Disdock.exe</code>. Rien d’autre à installer sous Windows 10/11.</p></li>
+   <li><h3><span lang="en">Follow the guide</span><span lang="fr">Suivez le guide</span></h3><p lang="en">Create an AWS server step by step or use your own Linux server (Ubuntu, Debian, Amazon Linux… x86-64 or ARM64). Disdock connects over SSH and installs its agent.</p><p lang="fr">Créez un serveur AWS pas à pas ou utilisez votre serveur Linux (Ubuntu, Debian, Amazon Linux… x86-64 ou ARM64). Disdock s’y connecte en SSH et installe son agent.</p></li>
+   <li><h3><span lang="en">Add a bot</span><span lang="fr">Ajoutez un bot</span></h3><p lang="en">Pick a template, paste your bot token, click Start. Link a GitHub branch whenever you want automatic deployments.</p><p lang="fr">Choisissez un modèle, collez le token de votre bot, cliquez sur Démarrer. Liez une branche GitHub quand vous voulez des déploiements automatiques.</p></li>
+  </ol>
+  <div class="cta center">
+   <a class="btn primary" href="https://github.com/fpvs60/disdock/releases/latest/download/Disdock-Windows-x64.zip"><span lang="en">Download for Windows</span><span lang="fr">Télécharger pour Windows</span></a>
+   <a class="btn" href="https://github.com/fpvs60/disdock/blob/main/docs/aws-ec2-guide.md"><span lang="en">Read the AWS guide</span><span lang="fr">Lire le guide AWS</span></a>
+  </div>
+ </div>
+</section>
+
+<section id="faq">
+ <div class="wrap narrow">
+  <h2>FAQ</h2>
+  <details><summary><span lang="en">How much does it cost?</span><span lang="fr">Combien ça coûte ?</span></summary><p lang="en">Disdock is free and open source (MIT). You only pay for your server, if it is rented: on AWS a small instance is billed by the hour, and new accounts usually get credits. The guide sets up a budget alert first.</p><p lang="fr">Disdock est gratuit et open source (MIT). Vous ne payez que votre serveur s’il est loué : sur AWS une petite instance est facturée à l’heure, et les nouveaux comptes reçoivent en général des crédits. Le guide met d’abord en place une alerte de budget.</p></details>
+  <details><summary><span lang="en">Is it safe to give it my server?</span><span lang="fr">Est-ce sûr de lui confier mon serveur ?</span></summary><p lang="en">The agent only listens on 127.0.0.1 and is reached through your SSH key. Bots cannot read each other or their own secrets file; file access is confined to each bot folder. The code is public, and the <a href="https://github.com/fpvs60/disdock/blob/main/SECURITY.md">security model</a> is documented.</p><p lang="fr">L’agent n’écoute que sur 127.0.0.1 et s’atteint avec votre clé SSH. Les bots ne peuvent lire ni les autres bots ni leur propre fichier de secrets ; l’accès aux fichiers est confiné au dossier de chaque bot. Le code est public et le <a href="https://github.com/fpvs60/disdock/blob/main/SECURITY.md">modèle de sécurité</a> est documenté.</p></details>
+  <details><summary><span lang="en">Windows warns me when I open it</span><span lang="fr">Windows m’avertit à l’ouverture</span></summary><p lang="en">The executable is not code-signed yet, so SmartScreen may show “Windows protected your PC”. Click “More info”, then “Run anyway”. You can check the download against the SHA-256 shown on the release page.</p><p lang="fr">L’exécutable n’est pas encore signé, donc SmartScreen peut afficher « Windows a protégé votre ordinateur ». Cliquez sur « Informations complémentaires », puis « Exécuter quand même ». Vous pouvez comparer le téléchargement à l’empreinte SHA-256 affichée sur la page de la release.</p></details>
+  <details><summary><span lang="en">Can I use PufferPanel?</span><span lang="fr">Puis-je utiliser PufferPanel ?</span></summary><p lang="en">Yes: Disdock also connects to an existing PufferPanel server. The disdockd agent adds sandboxing, templates and GitHub deployment.</p><p lang="fr">Oui : Disdock se connecte aussi à un serveur PufferPanel existant. L’agent disdockd ajoute l’isolation, les modèles et le déploiement GitHub.</p></details>
+  <details><summary><span lang="en">macOS or Linux?</span><span lang="fr">macOS ou Linux ?</span></summary><p lang="en">The app is Windows-only for now; the server side runs on Linux. Other desktop systems are on the roadmap.</p><p lang="fr">L’app est réservée à Windows pour l’instant ; côté serveur, c’est Linux. Les autres systèmes sont prévus.</p></details>
+  <details><summary><span lang="en">How do I remove it?</span><span lang="fr">Comment le désinstaller ?</span></summary><p lang="en">Delete the app folder and <code>%LOCALAPPDATA%\Disdock</code>. On the server, <code>sudo sh install.sh --uninstall</code> removes the agent and keeps your bot files; <code>--purge</code> removes everything.</p><p lang="fr">Supprimez le dossier de l’app et <code>%LOCALAPPDATA%\Disdock</code>. Sur le serveur, <code>sudo sh install.sh --uninstall</code> retire l’agent et garde les fichiers des bots ; <code>--purge</code> supprime tout.</p></details>
+ </div>
+</section>
+
+</main>
+
+<footer>
+ <div class="wrap foot">
+  <div class="brand small-brand"><span class="logo">d.</span><span>Disdock</span></div>
+  <nav>
+   <a href="https://github.com/fpvs60/disdock">GitHub</a>
+   <a href="https://github.com/fpvs60/disdock/tree/main/docs"><span lang="en">Docs</span><span lang="fr">Documentation</span></a>
+   <a href="https://github.com/fpvs60/disdock/blob/main/CHANGELOG.md"><span lang="en">Changelog</span><span lang="fr">Versions</span></a>
+   <a href="https://github.com/fpvs60/disdock/releases"><span lang="en">Releases</span><span lang="fr">Téléchargements</span></a>
+   <a href="https://github.com/fpvs60/disdock/blob/main/LICENSE">MIT</a>
+  </nav>
+  <p class="small"><span lang="en">Not affiliated with Discord Inc.</span><span lang="fr">Sans lien avec Discord Inc.</span></p>
+ </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
