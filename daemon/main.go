@@ -1,5 +1,6 @@
 // disdockd is the Disdock agent: it runs on your Linux server, keeps each Discord bot in its own
-// sandboxed systemd service and answers the Disdock app through an SSH tunnel (loopback only).
+// sandboxed service (systemd, or its own supervisor without systemd) and answers the Disdock app
+// through an SSH tunnel (loopback only).
 package main
 
 import (
@@ -20,7 +21,7 @@ import (
 const usage = `disdockd — Disdock agent
 
 Usage:
-  disdockd serve   [-config PATH]          run the agent (systemd service)
+  disdockd serve   [-config PATH]          run the agent (systemd or OpenRC service)
   disdockd init    [-config PATH] [-listen ADDR] [-name NAME]
                                            create the configuration and a first app access
   disdockd client add [-config PATH] [-name NAME]
@@ -47,6 +48,8 @@ func main() {
 		err = cmdClient(os.Args[2:])
 	case "metrics":
 		err = cmdMetrics(os.Args[2:])
+	case "sandbox-exec": // internal: first step of every bot process under the built-in supervisor
+		err = cmdSandboxExec(os.Args[2:])
 	case "template":
 		err = cmdTemplate(os.Args[2:])
 	case "version", "--version", "-v":
@@ -78,7 +81,12 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	agent := NewServer(cfg, store, System{UnitDir: cfg.UnitDir})
+	sys, stopBots, err := newManager(cfg)
+	if err != nil {
+		return err
+	}
+	defer stopBots()
+	agent := NewServer(cfg, store, sys)
 	srv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           agent.Handler(),
@@ -156,7 +164,7 @@ func cmdClient(args []string) error {
 			return err
 		}
 		printClient(client, secret)
-		fmt.Fprintln(os.Stderr, "Restart the agent to use it: systemctl restart disdockd")
+		fmt.Fprintln(os.Stderr, "Restart the agent to use it: systemctl restart disdockd (or rc-service disdockd restart)")
 	case "list":
 		for _, c := range cfg.Clients {
 			fmt.Printf("%s\t%s\n", c.ID, c.Name)

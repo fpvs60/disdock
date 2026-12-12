@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Any Linux machine over SSH**: the agent is now published for x86-64, ARM64, ARMv7, ARMv6 (Raspberry Pi), x86 and RISC-V, and runs with systemd or OpenRC (Alpine). The setup guide detects the system, processor, init and root access (root, `sudo` or `doas` without a password) and tells what is missing. `install.sh` picks the right build, downloads with curl or wget, creates bot users with `useradd` or BusyBox `adduser`, and installs languages with apt, dnf, apk, pacman or zypper.
+- **Built-in supervisor** for servers without systemd: each bot runs as its own user with `no_new_privs`, is restarted after a crash (10 failures in 5 minutes stop it), keeps its memory and CPU caps through cgroup v2 when available, and logs to files shown in the console. Bots running before an agent restart or a reboot start again. CI runs it on Alpine with OpenRC.
 - **Root terminal** in a new Hosting section: run commands on the server over SSH, as root (sudo) by default, with live output, exit code and duration, the current folder kept between commands, history (Up/Down), Stop (Ctrl+C) and shortcuts (bot status, agent log, memory and disk, top processes, PufferPanel). Risky commands (reboot or shutdown, deleting system folders, writing to disks, stopping SSH or the agent) ask for confirmation. Plain commands only: no full-screen programs.
 
 ## 1.1.0 — 2026-12-08

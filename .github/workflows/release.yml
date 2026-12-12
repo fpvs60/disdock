@@ -24,11 +24,7 @@ jobs:
         run: go vet ./... && go test ./...
       - name: Build
         run: |
-          mkdir -p ../out
-          for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME}" -o ../out/disdockd-linux-$arch .
-            (cd ../out && sha256sum disdockd-linux-$arch > disdockd-linux-$arch.sha256)
-          done
+          sh ./build-all.sh ../out "${GITHUB_REF_NAME}"
           cp install.sh ../out/install.sh
       - name: End-to-end on systemd
         run: sudo sh ./e2e.sh ../out/disdockd-linux-amd64

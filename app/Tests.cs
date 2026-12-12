@@ -55,12 +55,21 @@ namespace DockApp {
    Check.True(SetupScript.ParseCredentials("x\nDISDOCK_CLIENT_ID=dd_0123456789abcdef01234567\r\nDISDOCK_CLIENT_SECRET="+new string('a',64)+"\nKeep this secret\n",out id,out secret)&&id=="dd_0123456789abcdef01234567"&&secret==new string('a',64),"agent credentials parsed");
    Check.True(!SetupScript.ParseCredentials("DISDOCK_CLIENT_ID=dd_x\nDISDOCK_CLIENT_SECRET=short",out id,out secret),"malformed credentials rejected");
    Check.True(!SetupScript.Display("DISDOCK_CLIENT_SECRET="+new string('b',64)).Contains("bbbb"),"secret never displayed in the guide log");
-   var probe=SetupScript.ParseProbe("Linux x86_64\nSYSTEMD=yes\nSUDO=no\nAGENT=v0.4.0\nCURL=yes\nEVIL=$(rm)\n");
-   Check.True(probe["OS"]=="Linux x86_64"&&probe["SUDO"]=="no"&&probe["AGENT"]=="v0.4.0"&&!probe.ContainsKey("EVIL"),"server probe parsed");
+   var probe=SetupScript.ParseProbe("Linux x86_64\nINIT=systemd\nPRIV=none\nAGENT=v0.4.0\nDL=curl\nEVIL=$(rm)\nsome noise\n");
+   Check.True(probe["OS"]=="Linux x86_64"&&probe["PRIV"]=="none"&&probe["AGENT"]=="v0.4.0"&&!probe.ContainsKey("EVIL"),"server probe parsed, first system line kept");
+   Check.True(SetupScript.Problems(probe).Count==1&&SetupScript.Problems(probe)[0].Contains("sudo"),"missing root access reported");
+   foreach(var ok in new[]{"Linux aarch64\nINIT=openrc\nPRIV=root\nDL=wget","Linux armv7l\nINIT=systemd\nPRIV=doas\nDL=curl","Linux armv6l\nINIT=systemd\nPRIV=sudo\nDL=curl","Linux riscv64\nINIT=openrc\nPRIV=root\nDL=curl","Linux i686\nINIT=systemd\nPRIV=sudo\nDL=wget"})
+    Check.True(SetupScript.Problems(SetupScript.ParseProbe(ok)).Count==0,"supported machine accepted: "+ok.Split('\n')[0]);
+   Check.True(SetupScript.Problems(SetupScript.ParseProbe("Linux mips\nINIT=systemd\nPRIV=root\nDL=curl"))[0].Contains("mips"),"unsupported processor reported");
+   Check.True(SetupScript.Problems(SetupScript.ParseProbe("Linux x86_64\nINIT=none\nPRIV=root\nDL=none")).Count==2,"no init and no downloader reported");
+   Check.True(SetupScript.Problems(SetupScript.ParseProbe("Darwin arm64\nINIT=none\nPRIV=sudo\nDL=curl"))[0].Contains("Linux"),"non-Linux machine reported");
+   Check.True(SetupScript.ProcessorName("aarch64")=="ARM64"&&SetupScript.ProcessorName("armv7l")=="ARMv7"&&SetupScript.ProcessorName("i686")=="x86"&&SetupScript.ProcessorName("x86_64")=="x64","processor names");
    string u;Check.True(SetupScript.NormalizeHost(" ubuntu@203.0.113.10:22 ",out u)=="203.0.113.10"&&u=="ubuntu"&&SetupScript.NormalizeHost("ssh://ec2-user@h.example/",out u)=="h.example"&&u=="ec2-user","pasted SSH addresses normalised");
    string install=SetupScript.Install(new[]{"node","rust","evil;rm","node"});
-   Check.True(install.Contains("--runtimes node,rust")&&!install.Contains("evil")&&install.Contains("sudo -n sh disdock-install.sh"),"install command only passes known runtimes");
+   Check.True(install.Contains("--runtimes node,rust")&&!install.Contains("evil")&&install.Contains("$P sh disdock-install.sh"),"install command only passes known runtimes");
+   Check.True(install.Contains("sudo -n")&&install.Contains("doas -n")&&install.Contains("wget -q -O")&&install.Contains(SetupScript.NoRoot),"install works as root, with sudo or doas, with curl or wget");
    Check.True(SetupScript.AddClient("PC';reboot").Contains("-name 'Disdock PCreboot'"),"machine name cannot break the remote command");
+   Check.True(SetupScript.AddClient("PC").Contains("rc-service disdockd restart")&&SetupScript.AddClient("PC").Contains("systemctl restart disdockd"),"new access restarts the agent under systemd or OpenRC");
    // Guide AWS : adresse EC2 collée, clé .pem retrouvée et rangée, IP publique.
    Check.True(SetupScript.NormalizeHost("ubuntu@ec2-3-91-12-7.compute-1.amazonaws.com",out u)=="ec2-3-91-12-7.compute-1.amazonaws.com"&&u=="ubuntu","EC2 public DNS accepted");
    var settingsDns=new Settings{Host="ec2-3-91-12-7.compute-1.amazonaws.com",User="ubuntu",SshPort=22,KeyPath=Path.GetTempFileName()};settingsDns.Validate();Check.True(true,"EC2 DNS name passes settings validation");File.Delete(settingsDns.KeyPath);

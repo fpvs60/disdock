@@ -86,7 +86,7 @@ namespace DockApp {
    if(!Descendants<TextBlock>(w).Any(t=>t.Text.Contains("9.9.9.0")))fx.Add("version absente du bandeau");
    Capture(w,Path.Combine(dir,"disdock-update-banner.png"));
    if(TerminalView.Danger("sudo reboot")==null||TerminalView.Danger("rm -rf /")==null||TerminalView.Danger("dd if=x of=/dev/nvme0n1")==null||TerminalView.Danger("systemctl stop disdockd")==null||TerminalView.Danger("ls -la")!=null||TerminalView.Danger("rm -rf ./build")!=null||TerminalView.Danger("systemctl restart disdockd")!=null)fx.Add("détection des commandes risquées du terminal");
-   if(!TerminalView.Script("pwd","/tmp/a'b").Contains("__DISDOCK_CWD__")||!TerminalView.Script("pwd","/tmp/a'b").Contains("cd '/tmp/a'\\''b'")||!TerminalView.Remote("x",true).EndsWith("| sudo -n bash")||TerminalView.Remote("x",false).Contains("sudo"))fx.Add("script du terminal");
+   if(!TerminalView.Script("pwd","/tmp/a'b").Contains("__DISDOCK_CWD__")||!TerminalView.Script("pwd","/tmp/a'b").Contains("cd '/tmp/a'\\''b'")||!TerminalView.Remote("x",true).EndsWith("| $P $(command -v bash || echo sh)")||!TerminalView.Remote("x",true).Contains("doas -n")||TerminalView.Remote("x",false).Contains("sudo"))fx.Add("script du terminal");
    if(guide.LogText.Contains("0011223344556677")||!guide.LogText.Contains("DISDOCK_CLIENT_SECRET=•"))fx.Add("secret de l’agent visible dans le journal du guide");
    // Guide AWS : 10 étapes, liens HTTPS vers AWS, console EC2 toujours en Virginie du Nord ; la dernière étape mène à la connexion.
    if(guide.Aws.Count!=10)fx.Add("guide AWS : "+guide.Aws.Count+" étapes au lieu de 10");
