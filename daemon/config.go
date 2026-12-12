@@ -15,12 +15,14 @@ import (
 
 // Config lives in /etc/disdock/disdockd.json (root only, 0600).
 type Config struct {
-	Listen    string   `json:"listen"`     // always a loopback address: the app reaches it through an SSH tunnel
-	DataDir   string   `json:"data_dir"`   // bots, variables and files
-	UnitDir   string   `json:"unit_dir"`   // where bot units are written
-	MemoryMax string   `json:"memory_max"` // default systemd MemoryMax for each bot
-	CPUQuota  string   `json:"cpu_quota"`  // default systemd CPUQuota for each bot
-	Clients   []Client `json:"clients"`
+	Listen    string `json:"listen"`     // always a loopback address: the app reaches it through an SSH tunnel
+	DataDir   string `json:"data_dir"`   // bots, variables and files
+	UnitDir   string `json:"unit_dir"`   // where bot units are written
+	MemoryMax string `json:"memory_max"` // default systemd MemoryMax for each bot
+	CPUQuota  string `json:"cpu_quota"`  // default systemd CPUQuota for each bot
+	// Supervisor: "" or "auto" (systemd when it runs the server, else built in), "systemd" or "builtin".
+	Supervisor string   `json:"supervisor,omitempty"`
+	Clients    []Client `json:"clients"`
 }
 
 // Client is an OAuth2 client-credentials pair. Only the SHA-256 of the secret is stored.
@@ -62,6 +64,11 @@ func (c *Config) Validate() error {
 	}
 	if !absolute(c.DataDir) || !absolute(c.UnitDir) {
 		return errors.New("data_dir and unit_dir must be absolute paths")
+	}
+	switch c.Supervisor {
+	case "", "auto", "systemd", "builtin":
+	default:
+		return errors.New("supervisor must be auto, systemd or builtin")
 	}
 	if !memoryPattern.MatchString(c.MemoryMax) || !quotaPattern.MatchString(c.CPUQuota) {
 		return errors.New("memory_max must look like 512M and cpu_quota like 100%")

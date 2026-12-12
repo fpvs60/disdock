@@ -45,7 +45,10 @@ namespace DockApp {
    return sb.ToString();
   }
   internal static string Remote(string script,bool asRoot){
-   return "echo "+Convert.ToBase64String(Encoding.UTF8.GetBytes(script))+" | base64 -d | "+(asRoot?"sudo -n bash":"bash");
+   // bash s'il existe (Alpine n'a que sh) ; root par root, sudo ou doas sans mot de passe.
+   string decode="echo "+Convert.ToBase64String(Encoding.UTF8.GetBytes(script))+" | base64 -d | ";
+   string shell="$(command -v bash || echo sh)";
+   return asRoot?SetupScript.Elevate+SetupScript.RequireRoot+decode+"$P "+shell:decode+shell;
   }
 
   public TerminalView(){
@@ -53,8 +56,8 @@ namespace DockApp {
    stop=Ui.Btn(L.T("Arrêter","Stop"),()=>{if(running!=null)running.Cancel();return Task.FromResult(0);},"DkDanger");stop.IsEnabled=false;
    clear=Ui.Btn(L.T("Effacer","Clear"),()=>{output.Clear();return Task.FromResult(0);},"DkText");
    foreach(var s in new[]{
-    new[]{L.T("État des bots","Bot status"),"systemctl list-units 'disdock-*' --all --no-pager"},
-    new[]{L.T("Journal de l’agent","Agent log"),"journalctl -u disdockd -n 40 --no-pager"},
+    new[]{L.T("État des bots","Bot status"),"if [ -d /run/systemd/system ]; then systemctl list-units 'disdock-*' --all --no-pager; else ls -l /var/lib/disdock/supervisor/units; { ps -e -o user,pid,etime,args 2>/dev/null || ps -o user,pid,etime,args; } | grep '^dd-'; fi"},
+    new[]{L.T("Journal de l’agent","Agent log"),"journalctl -u disdockd -n 40 --no-pager 2>/dev/null || tail -n 40 /var/log/disdockd.log"},
     new[]{L.T("Mémoire et disque","Memory and disk"),"free -h && df -h /"},
     new[]{L.T("Processus gourmands","Top processes"),"ps -eo user,pid,pcpu,pmem,etime,comm --sort=-pcpu | head -15"},
     new[]{"PufferPanel","systemctl is-active pufferpanel; ls /var/lib/pufferpanel/servers"}}){
@@ -97,7 +100,7 @@ namespace DockApp {
     if(lastCwd!=null){cwd=lastCwd;}
     string why=r.ExitCode==255?SshTools.Explain(r.Output):"";
     if(why!="")Append(why+"\n");
-    else if(asRoot&&r.Output.Contains("sudo: a password is required"))Append(L.T("Cet utilisateur ne peut pas utiliser sudo sans mot de passe : décochez Root.\n","This user cannot use sudo without a password: untick Root.\n"));
+    else if(asRoot&&r.Output.Contains(SetupScript.NoRoot))Append(L.T("Cet utilisateur ne peut pas passer root sans mot de passe (sudo ou doas) : décochez Root, ou connectez-vous en root.\n","This user cannot become root without a password (sudo or doas): untick Root, or log in as root.\n"));
     Append(L.T("— terminé","— done")+(r.TimedOut?L.T(" (délai dépassé)"," (timed out)"):"")+" · code "+r.ExitCode+" · "+watch.Elapsed.TotalSeconds.ToString("0.0")+" s\n\n");
    }catch(OperationCanceledException){Append(L.T("— arrêté (connexion coupée ; une commande longue peut continuer sur le serveur)\n\n","— stopped (connection closed; a long command may keep running on the server)\n\n"));}
    finally{running=null;run.IsEnabled=true;stop.IsEnabled=false;UpdatePrompt();input.Focus();}

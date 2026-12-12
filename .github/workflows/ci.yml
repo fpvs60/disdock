@@ -47,11 +47,39 @@ jobs:
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
           go test -race ./...
-      - name: Build
-        run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=ci-${GITHUB_SHA::7}" -o disdockd .
+      - name: Build every processor
+        run: sh ./build-all.sh out "ci-${GITHUB_SHA::7}"
       - name: End-to-end on systemd
         # Real install, sandboxed bot, files, variables, logs, stop and delete.
-        run: sudo sh ./e2e.sh ./disdockd
+        run: sudo sh ./e2e.sh ./out/disdockd-linux-amd64
+      - uses: docker/setup-qemu-action@v3
+      - name: Each binary runs on its processor (QEMU)
+        run: |
+          for pair in arm64:linux/arm64 armv7:linux/arm/v7 armv6:linux/arm/v6 386:linux/386 riscv64:linux/riscv64; do
+            name="disdockd-linux-${pair%%:*}"
+            out="$(docker run --rm --platform "${pair#*:}" -v "$PWD/out:/out:ro" alpine:3.21 /out/$name version)"
+            echo "${pair#*:}: $out"
+            echo "$out" | grep -q '^disdockd ci-' || exit 1
+          done
+
+  agent-alpine:
+    # A server without systemd: Alpine with OpenRC. The agent supervises the bots itself.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Built-in supervisor with real processes (as root, no cgroup delegation)
+        run: |
+          docker run --rm --privileged -v "$PWD:/src" -w /src/daemon golang:alpine sh -ec '
+            apk add --no-cache -q git
+            go test -count=1 -run "Supervisor" -v ./...'
+      - name: End-to-end on Alpine with OpenRC (cgroup v2 limits)
+        run: |
+          docker run --rm --privileged --cgroupns=host -v "$PWD:/src" -w /src/daemon golang:alpine sh -ec '
+            apk add --no-cache -q openrc curl git
+            echo "rc_provide=\"loopback net\"" >> /etc/rc.conf
+            mkdir -p /run/openrc && touch /run/openrc/softlevel
+            CGO_ENABLED=0 go build -o /tmp/disdockd .
+            sh ./e2e.sh /tmp/disdockd'
 
   templates:
     # Each bot template is installed and started (without a token) with the oldest toolchain it

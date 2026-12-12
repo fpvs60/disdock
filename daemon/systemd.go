@@ -124,9 +124,34 @@ func run(timeout time.Duration, name string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-func (System) EnsureUser(name, home string) (int, int, error) {
+func (System) EnsureUser(name, home string) (int, int, error) { return ensureUser(name, home) }
+func (System) RemoveUser(name string) error                   { return removeUser(name) }
+
+// nologin is the login shell of bot users (its path differs between distributions).
+func nologin() string {
+	for _, p := range []string{"/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin"} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return "/bin/false"
+}
+
+// ensureUser creates the system user of a bot with useradd (most distributions) or with BusyBox
+// addgroup/adduser (Alpine and small images).
+func ensureUser(name, home string) (int, int, error) {
 	if _, err := user.Lookup(name); err != nil {
-		if _, err := run(30*time.Second, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", home, "--shell", "/usr/sbin/nologin", name); err != nil {
+		if _, lookErr := exec.LookPath("useradd"); lookErr == nil {
+			_, err = run(30*time.Second, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", home, "--shell", nologin(), name)
+		} else {
+			if _, gerr := user.LookupGroup(name); gerr != nil {
+				if _, err = run(30*time.Second, "addgroup", "-S", name); err != nil {
+					return -1, -1, err
+				}
+			}
+			_, err = run(30*time.Second, "adduser", "-S", "-D", "-H", "-h", home, "-s", nologin(), "-G", name, name)
+		}
+		if err != nil {
 			return -1, -1, err
 		}
 	}
@@ -142,11 +167,18 @@ func (System) EnsureUser(name, home string) (int, int, error) {
 	return uid, gid, nil
 }
 
-func (System) RemoveUser(name string) error {
+func removeUser(name string) error {
 	if _, err := user.Lookup(name); err != nil {
 		return nil
 	}
-	_, err := run(30*time.Second, "userdel", name)
+	if _, err := exec.LookPath("userdel"); err == nil {
+		_, err = run(30*time.Second, "userdel", name)
+		return err
+	}
+	_, err := run(30*time.Second, "deluser", name)
+	if _, gerr := user.LookupGroup(name); gerr == nil {
+		run(30*time.Second, "delgroup", name)
+	}
 	return err
 }
 

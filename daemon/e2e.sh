@@ -1,5 +1,6 @@
 #!/bin/sh
-# End-to-end test on a real Linux server with systemd (the CI runs it as root on a throwaway VM).
+# End-to-end test on a real Linux server with systemd or OpenRC (the CI runs it as root on a
+# throwaway VM, and in an Alpine container with OpenRC).
 # Installs the agent from a local build, drives it over HTTP like the app does, then removes it.
 set -eu
 
@@ -18,7 +19,17 @@ wait_api() {
   done
   fail "the agent does not answer on $API"
 }
-fail() { echo "FAIL: $*" >&2; journalctl -u disdockd -n 50 --no-pager >&2 || true; exit 1; }
+fail() { echo "FAIL: $*" >&2; agent_logs >&2; exit 1; }
+
+# What differs between systemd and the built-in supervisor (OpenRC).
+if [ -d /run/systemd/system ]; then INIT=systemd; else INIT=openrc; fi
+SUP=/var/lib/disdock/supervisor/units
+agent_logs() { if [ "$INIT" = systemd ]; then journalctl -u disdockd -n 50 --no-pager || true; else tail -n 50 /var/log/disdockd.log 2>/dev/null || true; fi; }
+agent_restart() { if [ "$INIT" = systemd ]; then systemctl restart disdockd; else rc-service disdockd restart >/dev/null; fi; }
+agent_active() { if [ "$INIT" = systemd ]; then systemctl is-active --quiet disdockd; else rc-service disdockd status >/dev/null 2>&1; fi; }
+bot_enabled() { if [ "$INIT" = systemd ]; then systemctl is-enabled --quiet "disdock-bot-$1.service"; else [ -e "$SUP/disdock-bot-$1.service.enabled" ]; fi; }
+bot_unit() { [ -e "/etc/systemd/system/disdock-bot-$1.service" ] || [ -e "$SUP/disdock-bot-$1.service" ]; }
+bot_process() { pgrep -u "dd-$1" >/dev/null 2>&1; }
 
 step "install"
 sh "$HERE/install.sh" --binary "$BIN" --runtimes git,python > "$OUT"
@@ -44,7 +55,7 @@ TOKEN="$(curl -fsS -d grant_type=client_credentials -d "client_id=$ID" -d "clien
 call() { curl -fsS -H "Authorization: Bearer $TOKEN" "$@"; }
 
 step "second access for another PC (what the setup guide does when the agent is already installed)"
-sh -c "disdockd client add -name 'Disdock PC2' && systemctl restart disdockd" > "$OUT"
+disdockd client add -name 'Disdock PC2' > "$OUT" && agent_restart
 ID2="$(sed -n 's/^DISDOCK_CLIENT_ID=//p' "$OUT")"
 SECRET2="$(sed -n 's/^DISDOCK_CLIENT_SECRET=//p' "$OUT")"
 [ -n "$ID2" ] && [ -n "$SECRET2" ] && [ "$ID2" != "$ID" ] || fail "client add did not print a new access"
@@ -101,7 +112,13 @@ grep -q "bot ready as dd-$BOT token=e2e-token prefix=!" "$OUT" || fail "bot did 
 grep -q "installing as dd-$BOT" "$OUT" || fail "install output missing from the console"
 grep -q "LEAK" "$OUT" && fail "sandbox leak"
 grep -q "config protected" "$OUT" && grep -q "system read-only" "$OUT" && grep -q "env protected" "$OUT" || fail "sandbox checks incomplete"
-systemctl is-enabled --quiet "disdock-bot-$BOT.service" || fail "started bot not enabled at boot"
+bot_enabled "$BOT" || fail "started bot not enabled at boot"
+bot_process "$BOT" || fail "no process runs as the bot user"
+if [ "$INIT" = openrc ] && [ -d /sys/fs/cgroup/disdock ]; then
+  [ "$(cat "/sys/fs/cgroup/disdock/disdock-bot-$BOT/memory.max")" = 536870912 ] || fail "512M memory limit not applied"
+  grep -q "^100000 100000" "/sys/fs/cgroup/disdock/disdock-bot-$BOT/cpu.max" || fail "100% CPU limit not applied"
+  echo "cgroup limits applied"
+fi
 sleep 2
 call "$API/api/servers/$BOT/stats" | grep -q '"memory":[1-9]' || fail "no memory figure"
 
@@ -160,21 +177,21 @@ sleep 2
 call "$API/api/servers/$BOT/status" | grep -q '"running":false' || fail "bot still running"
 call -X DELETE "$API/api/servers/$BOT" >/dev/null
 [ ! -e "/var/lib/disdock/bots/$BOT" ] || fail "bot folder kept"
-[ ! -e "/etc/systemd/system/disdock-bot-$BOT.service" ] || fail "unit kept"
+bot_unit "$BOT" && fail "unit kept"
 id "dd-$BOT" >/dev/null 2>&1 && fail "bot user kept"
 
 step "uninstall keeps bot files, purge removes everything"
 KEEP="$(call -H 'Content-Type: application/json' -d '{"name":"Kept bot","start":"sleep 3600"}' "$API/api/servers" | sed -n 's/.*"id":"\([a-z0-9]*\)".*/\1/p')"
 call -X POST "$API/api/servers/$KEEP/start" >/dev/null
 sleep 2
-systemctl is-active --quiet "disdock-bot-$KEEP.service" || fail "bot to keep did not start"
+bot_process "$KEEP" || fail "bot to keep did not start"
 sh "$HERE/install.sh" --uninstall
-systemctl is-active --quiet disdockd && fail "agent still running after uninstall"
-systemctl is-active --quiet "disdock-bot-$KEEP.service" && fail "bot still running after uninstall"
-[ ! -e /usr/local/bin/disdockd ] && [ ! -e "/etc/systemd/system/disdock-bot-$KEEP.service" ] || fail "agent or bot unit left after uninstall"
+agent_active && fail "agent still running after uninstall"
+sleep 1; bot_process "$KEEP" && fail "bot still running after uninstall"
+[ ! -e /usr/local/bin/disdockd ] && [ ! -e "/etc/systemd/system/disdock-bot-$KEEP.service" ] && [ ! -e /etc/init.d/disdockd ] || fail "agent or bot unit left after uninstall"
 [ -d "/var/lib/disdock/bots/$KEEP/app" ] && [ -f /etc/disdock/disdockd.json ] && id "dd-$KEEP" >/dev/null 2>&1 || fail "uninstall removed data that should be kept"
 sh "$HERE/install.sh" --uninstall --purge
 [ ! -e /var/lib/disdock ] && [ ! -e /etc/disdock ] || fail "purge left data behind"
 id "dd-$KEEP" >/dev/null 2>&1 && fail "purge left the bot user"
 
-echo "PASS: disdockd end-to-end on $(uname -sr)"
+echo "PASS: disdockd end-to-end on $(uname -sr) ($INIT)"

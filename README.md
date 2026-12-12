@@ -50,10 +50,12 @@ You can reopen the guide from **Settings**.
 
 ## Server agent: disdockd
 
-`disdockd` runs on your Linux server (Ubuntu, Debian, Amazon Linux… with systemd, x86-64 or ARM64) and only listens on `127.0.0.1`: Disdock reaches it through your SSH tunnel.
+`disdockd` runs on any Linux machine you can reach over SSH and only listens on `127.0.0.1`: Disdock reaches it through your SSH tunnel. Processors: x86-64, ARM64, ARMv7, ARMv6 (Raspberry Pi), x86 and RISC-V. Init: systemd (Ubuntu, Debian, Fedora, Arch, Raspberry Pi OS, Amazon Linux…) or OpenRC (Alpine). The setup guide detects the machine and installs the right build; language runtimes come from apt, dnf, apk, pacman or zypper.
+
+With systemd each bot is a sandboxed systemd unit. Without systemd, `disdockd` supervises the bots itself: each one still runs as its own Linux user with no way to regain privileges, is restarted after a crash, and gets its memory and CPU caps when the machine uses cgroup v2 (filesystem isolation is weaker: no read-only system or private `/tmp`).
 
 - **One isolated service per bot**: its own Linux user, read-only system, private `/tmp`, no access to other bots or to the agent configuration, memory and CPU caps.
-- **Secrets** (bot token, variables) are kept in a root-only file that systemd hands to the bot when it starts.
+- **Secrets** (bot token, variables) are kept in a root-only file that the agent (or systemd) hands to the bot when it starts.
 - **Files** are confined to the bot folder (no `../`, no symbolic-link escape).
 - **Install command** (`npm ci`, `pip install -r requirements.txt`, `go build`, `cargo build`…) runs as the bot user; its output shows in the console.
 - **Started bots come back after a reboot**; stopped bots stay stopped.
@@ -62,7 +64,7 @@ Install or update it on the server:
 
 ```sh
 curl -fsSLO https://github.com/fpvs60/disdock/releases/latest/download/install.sh
-sudo sh install.sh
+sudo sh install.sh        # or run it as root, or with doas; wget works too
 ```
 
 The first install prints `DISDOCK_CLIENT_ID` and `DISDOCK_CLIENT_SECRET`: paste them in **Disdock → Settings** (agent port `7745`). Install the language runtimes your bots need (Node.js, Python, Go, Rust) on the server.
@@ -155,11 +157,11 @@ Sur le serveur, Disdock dialogue avec **`disdockd`**, un petit agent open source
 
 ### Agent serveur : disdockd
 
-Il tourne sur votre serveur Linux (systemd) et n'écoute que sur `127.0.0.1` : Disdock l'atteint par le tunnel SSH. Chaque bot a son propre utilisateur Linux et un service isolé (système en lecture seule, plafonds mémoire et CPU) ; ses secrets sont dans un fichier lisible par root seulement ; ses fichiers restent confinés à son dossier.
+Il tourne sur n'importe quel Linux joignable en SSH (processeur x64, ARM64, ARMv7, ARMv6 pour Raspberry Pi, x86 ou RISC-V ; systemd ou OpenRC pour Alpine) et n'écoute que sur `127.0.0.1` : Disdock l'atteint par le tunnel SSH. Le guide détecte la machine et installe la bonne version. Chaque bot a son propre utilisateur Linux et un service isolé (système en lecture seule, plafonds mémoire et CPU) ; ses secrets sont dans un fichier lisible par root seulement ; ses fichiers restent confinés à son dossier.
 
 ```sh
 curl -fsSLO https://github.com/fpvs60/disdock/releases/latest/download/install.sh
-sudo sh install.sh
+sudo sh install.sh        # ou en root, ou avec doas ; wget fonctionne aussi
 ```
 
 La première installation affiche `DISDOCK_CLIENT_ID` et `DISDOCK_CLIENT_SECRET` : collez-les dans **Disdock → Réglages** (port de l'agent `7745`).

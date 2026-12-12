@@ -41,7 +41,7 @@ namespace DockApp {
    install=Ui.Btn(L.T("Installer l’agent","Install the agent"),Install,"DkPrimary");
    foreach(var t in new TextBox[]{host,user,port,key})t.TextChanged+=(o,e)=>{if(!busy){connected=installed=false;Refresh();}};
    host.FontFamily=key.FontFamily=Ui.Mono;
-   existing.Content=Choice(L.T("J’ai déjà un serveur Linux","I already have a Linux server"),L.T("Ubuntu, Debian ou Amazon Linux avec systemd, accessible en SSH avec une clé (VPS, instance EC2, serveur maison…).","Ubuntu, Debian or Amazon Linux with systemd, reachable over SSH with a key (VPS, EC2 instance, home server…)."));
+   existing.Content=Choice(L.T("J’ai déjà un serveur Linux","I already have a Linux server"),L.T("N’importe quel Linux joignable en SSH avec une clé : VPS, instance EC2, Raspberry Pi, mini-PC, serveur maison… Ubuntu, Debian, Fedora, Arch, Alpine, Raspberry Pi OS ; processeur x64, ARM (64 ou 32 bits), x86 ou RISC-V.","Any Linux reachable over SSH with a key: VPS, EC2 instance, Raspberry Pi, mini PC, home server… Ubuntu, Debian, Fedora, Arch, Alpine, Raspberry Pi OS; x64, ARM (64 or 32-bit), x86 or RISC-V processor."));
    create.Content=Choice(L.T("Je crée une instance AWS EC2","I create an AWS EC2 instance"),L.T("Pas à pas dans la console AWS. Il vous faut un compte AWS.","Step by step in the AWS console. You need an AWS account."));
    Aws=new AwsGuide(Open);Aws.Finished+=()=>Go(2);ec2Guide=Aws.Root;
    findKey=Ui.Btn(L.T("Retrouver ma clé","Find my key"),()=>{FindKey(true);return Task.FromResult(0);},"DkText");
@@ -63,10 +63,10 @@ namespace DockApp {
    var keyBrowse=Ui.Btn(L.T("Parcourir","Browse"),()=>{using(var d=new System.Windows.Forms.OpenFileDialog{Filter=L.T("Clé SSH (*.pem)|*.pem|Tous les fichiers|*.*","SSH key (*.pem)|*.pem|All files|*.*")})if(d.ShowDialog(Main.Owner32)==System.Windows.Forms.DialogResult.OK)key.Text=d.FileName;return Task.FromResult(0);});
    var keyRow=new DockPanel();DockPanel.SetDock(keyBrowse,Dock.Right);keyBrowse.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(keyBrowse);DockPanel.SetDock(findKey,Dock.Right);findKey.Margin=new Thickness(10,0,0,0);keyRow.Children.Add(findKey);keyRow.Children.Add(key);
    var form=new Grid();form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(2,GridUnitType.Star)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(14)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(14)});form.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(90)});
-   var fh=Ui.Field(L.T("Adresse IPv4 publique (ou IP Elastic) du serveur","Server public IPv4 address (or Elastic IP)"),host);var fu=Ui.Field(L.T("Utilisateur","User"),user);var fp=Ui.Field(L.T("Port SSH","SSH port"),port);
+   var fh=Ui.Field(L.T("Adresse du serveur : IPv4 ou nom (IP Elastic sur AWS, raspberrypi.local chez vous…)","Server address: IPv4 or name (Elastic IP on AWS, raspberrypi.local at home…)"),host);var fu=Ui.Field(L.T("Utilisateur","User"),user);var fp=Ui.Field(L.T("Port SSH","SSH port"),port);
    Grid.SetColumn(fu,2);Grid.SetColumn(fp,4);form.Children.Add(fh);form.Children.Add(fu);form.Children.Add(fp);
    pages[2]=Card(L.T("Connexion SSH","SSH connection"),Ui.Stack(12,
-    Ui.T(L.T("Collez l’adresse de votre serveur : Disdock retrouve la clé .pem que vous venez de télécharger, la range à l’abri, attend que l’instance ait fini de démarrer et se connecte. Utilisateur : ubuntu sur Ubuntu (admin sur Debian, ec2-user sur Amazon Linux).","Paste your server address: Disdock finds the .pem key you just downloaded, stores it safely, waits for the instance to finish booting and connects. User: ubuntu on Ubuntu (admin on Debian, ec2-user on Amazon Linux)."),12.5,"Secondary"),
+    Ui.T(L.T("Collez l’adresse de votre serveur : Disdock retrouve la clé .pem que vous venez de télécharger, la range à l’abri, attend que l’instance ait fini de démarrer et se connecte. Utilisateur : ubuntu sur Ubuntu (admin sur Debian, ec2-user sur Amazon Linux, pi ou votre nom sur Raspberry Pi OS, root sur beaucoup de VPS).","Paste your server address: Disdock finds the .pem key you just downloaded, stores it safely, waits for the instance to finish booting and connects. User: ubuntu on Ubuntu (admin on Debian, ec2-user on Amazon Linux, pi or your name on Raspberry Pi OS, root on many VPS)."),12.5,"Secondary"),
     form,Ui.Field(L.T("Clé privée .pem","Private key .pem"),keyRow),keyInfo,Ui.Row(test,cancelWait,fixKey,openSg),serverSummary,sshResult));
 
    var rtRow=new WrapPanel();
@@ -207,12 +207,11 @@ namespace DockApp {
    finally{busy=false;Refresh();}
   }
   void ShowProbe(){
-   string v;bool systemd=probe.TryGetValue("SYSTEMD",out v)&&v=="yes",sudo=probe.TryGetValue("SUDO",out v)&&v=="yes",curl=probe.TryGetValue("CURL",out v)&&v=="yes";string agent=probe.TryGetValue("AGENT",out v)?v:"none";
-   serverSummary.Text=(probe.TryGetValue("OS",out v)?v:"Linux")+"  ·  systemd "+(systemd?"✓":"✗")+"  ·  sudo "+(sudo?"✓":"✗")+"  ·  "+L.T("agent ","agent ")+(agent=="none"?L.T("non installé","not installed"):agent);
-   var problems=new List<string>();
-   if(!systemd)problems.Add(L.T("systemd est nécessaire (Ubuntu, Debian, Amazon Linux l’utilisent).","systemd is required (Ubuntu, Debian, Amazon Linux use it)."));
-   if(!sudo)problems.Add(L.T("cet utilisateur doit pouvoir utiliser sudo sans mot de passe.","this user must be able to use sudo without a password."));
-   if(!curl)problems.Add(L.T("curl est absent du serveur (sudo apt install curl).","curl is missing on the server (sudo apt install curl)."));
+   string v;string agent=probe.TryGetValue("AGENT",out v)?v:"none";
+   string[] os=(probe.TryGetValue("OS",out v)?v:"Linux ?").Split(' ');
+   string init=probe.TryGetValue("INIT",out v)?v:"none",priv=probe.TryGetValue("PRIV",out v)?v:"none";
+   serverSummary.Text=os[0]+" "+(os.Length>1?SetupScript.ProcessorName(os[1]):"")+"  ·  "+(init=="none"?L.T("init ✗","init ✗"):init)+"  ·  "+(priv=="none"?L.T("root ✗","root ✗"):priv=="root"?"root":priv+" → root")+"  ·  "+L.T("agent ","agent ")+(agent=="none"?L.T("non installé","not installed"):agent);
+   var problems=SetupScript.Problems(probe);
    connected=problems.Count==0;
    sshResult.Foreground=connected?Ui.B("Primary"):Ui.B("Danger");
    sshResult.Text=connected?L.T("Connexion réussie. Vous pouvez continuer.","Connected. You can continue."):L.T("Connexion réussie, mais : ","Connected, but: ")+string.Join(" ",problems);
@@ -258,7 +257,7 @@ namespace DockApp {
   internal void Fixture(){
    busy=true;ec2=true;create.IsChecked=true;host.Text="203.0.113.10";user.Text="ubuntu";key.Text=@"C:\Users\me\.ssh\disdock\disdock.pem";busy=false;
    keyInfo.Text=L.T("Clé rangée dans ","Key stored in ")+key.Text+L.T(" (lisible par votre compte Windows seulement). L’original reste dans Téléchargements : vous pouvez le supprimer.",", readable by your Windows account only. The original stays in Downloads: you can delete it.");
-   probe=SetupScript.ParseProbe("Linux x86_64\nSYSTEMD=yes\nSUDO=yes\nAGENT=none\nCURL=yes");ShowProbe();
+   probe=SetupScript.ParseProbe("Linux aarch64\nINIT=systemd\nPRIV=sudo\nAGENT=none\nDL=curl");ShowProbe();
    log.Clear();foreach(var line in new[]{"Installing: git nodejs npm","Languages installed.","Downloading disdockd (amd64)…","First install: creating the app access.","DISDOCK_CLIENT_ID=dd_0123456789abcdef01234567","DISDOCK_CLIENT_SECRET=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff","disdockd v0.5.0 is running."})Log(line);
    installed=true;installResult.Foreground=Ui.B("Primary");installResult.Text=L.T("Agent installé et accès enregistré dans Disdock.","Agent installed and access saved in Disdock.");
    Refresh();
