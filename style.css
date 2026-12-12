@@ -54,6 +54,13 @@ html[data-lang=fr] .lang [data-set-lang=fr],html[data-lang=en] .lang [data-set-l
 .lead{font-size:1.15rem;color:var(--muted);margin:22px 0 0;max-width:540px}
 .shot{margin:0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--panel);box-shadow:0 1px 2px rgba(24,43,42,0.05),0 24px 60px rgba(24,43,42,0.12)}
 .hero-shot{transform:perspective(1600px) rotateY(-6deg) rotateX(2deg);transform-origin:left center}
+/* Window frame around every screenshot: title bar with three dots and the window name. */
+.winbar{display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;background:#EEF1EC;border-bottom:1px solid var(--line)}
+.winbar i{width:11px;height:11px;border-radius:50%;background:#D6DCD5}
+.winbar i:first-child{background:#E8A79D}.winbar i:nth-child(2){background:#E9CF8E}.winbar i:nth-child(3){background:#9FCFAE}
+.winbar span{margin-left:10px;font-size:0.78rem;color:var(--muted);font-weight:600;letter-spacing:0.02em}
+/* Gallery: same frame size for every tab (dialogs and panels are centred), no jump between tabs. */
+.gallery img{width:100%;aspect-ratio:2688/1722;object-fit:contain;background:var(--bg)}
 
 /* How it works */
 .flow{display:grid;grid-template-columns:1fr auto 1.35fr auto 1fr;align-items:center;gap:14px}

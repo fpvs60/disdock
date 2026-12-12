@@ -10,6 +10,9 @@
   tabs.forEach(function(o){o.setAttribute("aria-selected",o===t?"true":"false");});
   document.getElementById("shot-en").src="assets/en/"+name+".png";
   document.getElementById("shot-fr").src="assets/fr/"+name+".png";
+  // Window title: the tab label in the current language.
+  var label=t.querySelector("[lang='"+root.getAttribute("data-lang")+"']");
+  document.getElementById("shot-title").textContent="Disdock — "+(label?label.textContent:"");
  });});
 
  // Latest release, to show its number next to the download button (the link itself always works).
